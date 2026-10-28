@@ -2,21 +2,24 @@
 
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { and, eq, or } from 'drizzle-orm'
+import { and, eq, or, sql, like, ilike } from 'drizzle-orm'
 import { hashPassword } from 'better-auth/crypto'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { randomBytes, createHash } from 'node:crypto'
 import {
   account,
   cuentaFinanciera,
   intentoLogin,
   perfil,
+  verification,
   user,
 } from '@/lib/db/schema'
 import { obtenerParametroNumerico, registrarActividad } from '@/lib/actividad'
 import { obtenerUsuarioActual } from '@/lib/session'
 import {
   erroresDeZod,
+  contrasenaSchema,
   registroSchema,
   valoresDeFormulario,
   type EstadoFormulario,
@@ -25,7 +28,8 @@ import {
 export async function buscarDuplicados(datos: {
   email: string
   usuario: string
-  dni: string
+  tipoDocumento: string
+  numeroDocumento: string
   excluirUserId?: string
 }) {
   const errores: Record<string, string> = {}
@@ -34,21 +38,21 @@ export async function buscarDuplicados(datos: {
   const usuariosExistentes = await db
     .select({ id: user.id, email: user.email, username: user.username })
     .from(user)
-    .where(or(eq(user.email, datos.email), eq(user.username, usuarioNormalizado)))
+    .where(or(eq(user.email, datos.email.toLowerCase()), eq(user.username, usuarioNormalizado)))
 
   for (const u of usuariosExistentes) {
     if (u.id === datos.excluirUserId) continue
-    if (u.email === datos.email) errores.email = 'Este correo electrónico ya está registrado.'
+    if (u.email.toLowerCase() === datos.email.toLowerCase()) errores.email = 'Este correo electrónico ya está registrado.'
     if (u.username === usuarioNormalizado) errores.usuario = 'Este nombre de usuario ya está en uso.'
   }
 
-  const [conDni] = await db
+  const [conDocumento] = await db
     .select({ userId: perfil.userId })
     .from(perfil)
-    .where(eq(perfil.dni, datos.dni))
+    .where(and(eq(perfil.tipoDocumento, datos.tipoDocumento), sql`upper(${perfil.numeroDocumento}) = upper(${datos.numeroDocumento})`))
     .limit(1)
-  if (conDni && conDni.userId !== datos.excluirUserId) {
-    errores.dni = 'Este DNI ya está registrado.'
+  if (conDocumento && conDocumento.userId !== datos.excluirUserId) {
+    errores.numeroDocumento = 'Este documento ya está registrado.'
   }
 
   return errores
@@ -66,7 +70,7 @@ export async function registrarCliente(
   }
   const d = parsed.data
 
-  const duplicados = await buscarDuplicados({ email: d.email, usuario: d.usuario, dni: d.dni })
+  const duplicados = await buscarDuplicados({ email: d.email, usuario: d.usuario, tipoDocumento: d.tipoDocumento, numeroDocumento: d.numeroDocumento })
   if (Object.keys(duplicados).length > 0) {
     return { errores: duplicados, valores, mensaje: 'Algunos datos ya están registrados.' }
   }
@@ -94,12 +98,18 @@ export async function registrarCliente(
       })
       await tx.insert(perfil).values({
         userId,
-        dni: d.dni,
+        tipoDocumento: d.tipoDocumento,
+        numeroDocumento: d.numeroDocumento,
+        paisOrigen: d.paisOrigen || null,
+        departamento: d.departamento || null,
+        municipio: d.municipio || null,
         nombres: d.nombres,
         apellidos: d.apellidos,
         fechaNacimiento: d.fechaNacimiento,
-        lugarNacimiento: d.lugarNacimiento,
-        direccionFacturacion: d.direccionFacturacion,
+        tipoVia: d.tipoVia,
+        numeroVia: d.numeroVia,
+        complementoVia: d.complementoVia || null,
+        direccionAdicional: d.direccionAdicional || null,
         genero: d.genero,
         aceptaTratamientoDatos: true,
         registroCompleto: true,
@@ -138,6 +148,8 @@ export async function iniciarSesion(
   }
 
   const identificador = usuario.toLowerCase()
+  const [cuentaObjetivo] = await db.select({ id: user.id, active: user.active, email: user.email, username: user.username }).from(user)
+    .where(or(ilike(user.email, identificador), ilike(user.username, identificador))).limit(1)
   const maxIntentos = await obtenerParametroNumerico('MAX_INTENTOS_LOGIN', 5)
   const minutosBloqueo = await obtenerParametroNumerico('MINUTOS_BLOQUEO_LOGIN', 15)
 
@@ -159,10 +171,10 @@ export async function iniciarSesion(
   try {
     const requestHeaders = await headers()
     try {
-      const resultado = await auth.api.signInUsername({
-        body: { username: identificador, password: contrasena },
-        headers: requestHeaders,
-      })
+      if (cuentaObjetivo && !cuentaObjetivo.active) throw new Error('Cuenta inactiva')
+      const resultado = cuentaObjetivo?.email.toLowerCase() === identificador
+        ? await auth.api.signInEmail({ body: { email: identificador, password: contrasena }, headers: requestHeaders })
+        : await auth.api.signInUsername({ body: { username: identificador, password: contrasena }, headers: requestHeaders })
       userId = resultado?.user?.id ?? null
     } catch {
       // HU-02: root is identified by its immutable Id, not a username.
@@ -247,6 +259,87 @@ export async function iniciarSesion(
     redirect(p?.completo ? '/admin/mensajes' : '/perfil?completar=1')
   }
   redirect('/')
+}
+
+export async function recuperarContrasenaPorFechaNacimiento(
+  _prev: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const token = String(formData.get('token') ?? '')
+  if (token) {
+    const nueva = String(formData.get('contrasena') ?? '')
+    const confirmacion = String(formData.get('confirmacion') ?? '')
+    const politica = contrasenaSchema.safeParse(nueva)
+    if (!politica.success) return { errores: { contrasena: politica.error.issues[0].message }, valores: { token } }
+    if (nueva !== confirmacion) return { errores: { confirmacion: 'Las contraseñas no coinciden.' }, valores: { token } }
+    try {
+      await auth.api.resetPassword({ body: { newPassword: nueva, token } })
+      return { ok: true, mensaje: 'Tu contraseña se actualizó y cerramos tus sesiones activas.' }
+    } catch {
+      return { mensaje: 'La autorización venció o ya fue utilizada. Inicia de nuevo la recuperación.', valores: { token } }
+    }
+  }
+
+  const email = String(formData.get('email') ?? '').trim().toLowerCase()
+  const fechaNacimiento = String(formData.get('fechaNacimiento') ?? '')
+  const valores = { email, fechaNacimiento }
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { errores: { email: 'Ingresa un correo electrónico válido.' }, valores }
+  }
+  const fechaParseada = new Date(`${fechaNacimiento}T00:00:00Z`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaNacimiento) || Number.isNaN(fechaParseada.getTime()) || fechaParseada.toISOString().slice(0, 10) !== fechaNacimiento) {
+    return { errores: { fechaNacimiento: 'Ingresa una fecha de nacimiento válida.' }, valores }
+  }
+
+  try {
+  const [cuenta] = await db.select({ id: user.id }).from(user)
+    .where(eq(user.email, email)).limit(1)
+  const claveLimite = cuenta
+    ? `recuperacion:${cuenta.id}`
+    : `recuperacion:${createHash('sha256').update(email).digest('hex')}`
+  const maxIntentos = await obtenerParametroNumerico('MAX_INTENTOS_LOGIN', 5)
+  const minutosBloqueo = await obtenerParametroNumerico('MINUTOS_BLOQUEO_LOGIN', 15)
+  const [intento] = await db.select().from(intentoLogin)
+    .where(eq(intentoLogin.identificador, claveLimite)).limit(1)
+  const ahora = new Date()
+  if (intento?.bloqueadoHasta && intento.bloqueadoHasta > ahora) {
+    return { mensaje: 'No pudimos validar la información. Intenta de nuevo más tarde.' }
+  }
+
+  const [perfilCoincidente] = cuenta ? await db.select({ userId: perfil.userId })
+    .from(perfil)
+    .where(and(eq(perfil.userId, cuenta.id), eq(perfil.fechaNacimiento, fechaNacimiento)))
+    .limit(1) : []
+
+  if (!cuenta || !perfilCoincidente) {
+    const intentos = (intento?.bloqueadoHasta ? 0 : (intento?.intentos ?? 0)) + 1
+    const bloquear = intentos >= maxIntentos
+    const bloqueadoHasta = bloquear ? new Date(Date.now() + minutosBloqueo * 60_000) : null
+    await db.insert(intentoLogin).values({ identificador: claveLimite, intentos: bloquear ? 0 : intentos, bloqueadoHasta })
+      .onConflictDoUpdate({
+        target: intentoLogin.identificador,
+        set: { intentos: bloquear ? 0 : intentos, bloqueadoHasta, updatedAt: new Date() },
+      })
+    return { mensaje: 'No pudimos validar la información. Revisa el correo y la fecha de nacimiento.', valores }
+  }
+
+  await db.delete(intentoLogin).where(eq(intentoLogin.identificador, claveLimite))
+  const resetToken = randomBytes(32).toString('hex')
+  const expiresAt = new Date(Date.now() + 10 * 60_000)
+  await db.transaction(async (tx) => {
+    await tx.delete(verification).where(and(like(verification.identifier, 'reset-password:%'), eq(verification.value, cuenta.id)))
+    await tx.insert(verification).values({
+      id: crypto.randomUUID(),
+      identifier: `reset-password:${resetToken}`,
+      value: cuenta.id,
+      expiresAt,
+    })
+  })
+  return { ok: true, mensaje: 'Los datos coinciden. Define una contraseña nueva.', valores: { token: resetToken } }
+  } catch (error) {
+    console.error('Error procesando la recuperación de contraseña', error)
+    return { mensaje: 'No fue posible procesar la recuperación en este momento. Intenta de nuevo más tarde.', valores }
+  }
 }
 
 /** HU-03: cierre de sesión. */

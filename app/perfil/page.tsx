@@ -12,7 +12,7 @@ export default async function PerfilPage({ searchParams }: { searchParams: Promi
   const datos = p?.fechaNacimiento ? String(p.fechaNacimiento).slice(0, 10) : ''
   const completar = (await searchParams).completar === '1' && sesion.rol === 'administrador'
   return <PageShell titulo={completar ? 'Completa tu registro' : 'Mi perfil'} descripcion={completar ? 'Completa tus datos personales para terminar de configurar tu cuenta.' : 'Actualiza tus datos personales e imagen de perfil.'}>
-    <div className="flex flex-col gap-6"><Panel><PerfilForm imagen={u[0]?.image ?? null} perfil={{ dni:p?.dni ?? '', nombres:p?.nombres ?? '', apellidos:p?.apellidos ?? '', fechaNacimiento:datos, lugarNacimiento:p?.lugarNacimiento ?? '', direccionFacturacion:p?.direccionFacturacion ?? '', genero:p?.genero ?? '', email:u[0]?.email ?? '', usuario:u[0]?.displayUsername ?? u[0]?.username ?? '' }}/></Panel>
+    <div className="flex flex-col gap-6"><Panel><PerfilForm imagen={u[0]?.image ?? null} perfil={{ tipoDocumento:p?.tipoDocumento ?? 'CC', numeroDocumento:p?.numeroDocumento ?? '', paisOrigen:p?.paisOrigen ?? '', departamento:p?.departamento ?? '', municipio:p?.municipio ?? '', nombres:p?.nombres ?? '', apellidos:p?.apellidos ?? '', fechaNacimiento:datos, tipoVia:p?.tipoVia ?? '', numeroVia:p?.numeroVia ?? '', complementoVia:p?.complementoVia ?? '', direccionAdicional:p?.direccionAdicional ?? '', genero:p?.genero ?? '', email:u[0]?.email ?? '', usuario:u[0]?.displayUsername ?? u[0]?.username ?? '' }}/></Panel>
       <Panel><h2 className="mb-5 font-heading text-xl font-semibold">Cambiar contraseña</h2><CambioContrasenaForm/></Panel></div>
   </PageShell>
 }

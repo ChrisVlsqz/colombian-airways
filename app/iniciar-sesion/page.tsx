@@ -29,11 +29,7 @@ export default async function IniciarSesionPage({
       }
     >
       <div className="flex flex-col gap-4">
-        {registro === 'ok' && (
-          <AlertaFormulario tipo="exito">
-            Tu cuenta se creó correctamente. Ya puedes iniciar sesión.
-          </AlertaFormulario>
-        )}
+        {registro === 'ok' && <AlertaFormulario tipo="exito">Tu cuenta se creó correctamente. Ya puedes iniciar sesión.</AlertaFormulario>}
         <Panel>
           <LoginForm />
         </Panel>

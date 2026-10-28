@@ -38,7 +38,8 @@ export async function actualizarPerfil(
   const duplicados = await buscarDuplicados({
     email: d.email,
     usuario: d.usuario,
-    dni: d.dni,
+    tipoDocumento: d.tipoDocumento,
+    numeroDocumento: d.numeroDocumento,
     excluirUserId: sesion.id,
   })
   if (Object.keys(duplicados).length > 0) {
@@ -68,12 +69,18 @@ export async function actualizarPerfil(
         .where(eq(user.id, sesion.id))
 
       const datosPerfil = {
-        dni: d.dni,
+        tipoDocumento: d.tipoDocumento,
+        numeroDocumento: d.numeroDocumento,
+        paisOrigen: d.paisOrigen || null,
+        departamento: d.departamento || null,
+        municipio: d.municipio || null,
         nombres: d.nombres,
         apellidos: d.apellidos,
         fechaNacimiento: d.fechaNacimiento,
-        lugarNacimiento: d.lugarNacimiento,
-        direccionFacturacion: d.direccionFacturacion,
+        tipoVia: d.tipoVia,
+        numeroVia: d.numeroVia,
+        complementoVia: d.complementoVia || null,
+        direccionAdicional: d.direccionAdicional || null,
         genero: d.genero,
         aceptaTratamientoDatos: true,
         registroCompleto: true,

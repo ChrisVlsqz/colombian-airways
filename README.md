@@ -24,7 +24,6 @@ Sistema web para la gestión de Colombian Airways. La primera iteración impleme
    ```bash
    pnpm install
    ```
-
 2. Copia `.env.example` a `.env.local` y configura las variables:
 
    ```env
@@ -34,7 +33,6 @@ Sistema web para la gestión de Colombian Airways. La primera iteración impleme
    ```
 
    Obtén `DATABASE_URL` desde **Connect** en Supabase. Copia la cadena de conexión PostgreSQL de **Session pooler** y conserva el host, usuario, puerto y opciones que proporciona Supabase. `.env.local` contiene secretos: no lo publiques ni lo subas a Git.
-
 3. Aplica la migración inicial a tu proyecto Supabase desde la raíz del repositorio:
 
    ```bash
@@ -45,13 +43,11 @@ Sistema web para la gestión de Colombian Airways. La primera iteración impleme
    ```
 
    Revisa el resultado de `--dry-run` antes de ejecutar el último comando. La migración crea las tablas, índices, claves foráneas, parámetros iniciales y políticas de seguridad. El proyecto usa Better Auth para autenticación; no requiere configurar Supabase Auth.
-
 4. Inicia el servidor de desarrollo:
 
    ```bash
    pnpm dev
    ```
-
 5. Abre [http://localhost:3000](http://localhost:3000).
 
 ## Primer acceso root

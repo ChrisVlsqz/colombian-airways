@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { AlertaFormulario, CampoContrasena } from '@/components/form-field'
 import { actualizarPerfil, cambiarContrasena } from '@/app/actions/perfil'
@@ -11,10 +11,12 @@ import { PersonalDataFields } from '@/components/personal-data-fields'
 
 export function PerfilForm({ perfil, imagen }: { perfil: Record<string, string>; imagen: string | null }) {
   const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(actualizarPerfil, {})
-  return <form action={accion} className="flex flex-col gap-6" noValidate>
+  const [validationKey, setValidationKey] = useState(0)
+  return <form action={accion} onSubmit={() => setValidationKey((key) => key + 1)} onReset={(event) => event.preventDefault()} className="flex flex-col gap-6" noValidate>
     {estado.mensaje && <AlertaFormulario tipo={estado.ok ? 'exito' : 'error'}>{estado.mensaje}</AlertaFormulario>}
-    <PersonalDataFields valores={{ ...perfil, ...estado.valores }} errores={estado.errores} imagenActual={imagen} />
-    <Campo etiqueta="Usuario" name="usuario" required defaultValue={estado.valores?.usuario ?? perfil.usuario} error={estado.errores?.usuario}/>
+    <PersonalDataFields valores={{ ...perfil, ...estado.valores }} errores={estado.errores} imagenActual={imagen} validationKey={validationKey} />
+    <Campo etiqueta="Correo electrónico" name="email" type="email" required autoComplete="email" defaultValue={estado.valores?.email ?? perfil.email} error={estado.errores?.email} validationKey={validationKey}/>
+    <Campo etiqueta="Usuario" name="usuario" required defaultValue={estado.valores?.usuario ?? perfil.usuario} error={estado.errores?.usuario} validationKey={validationKey}/>
     <Button type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar perfil'}</Button>
   </form>
 }

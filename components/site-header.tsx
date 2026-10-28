@@ -69,7 +69,7 @@ export function SiteHeader({ usuario }: { usuario: UsuarioSesion | null }) {
         <div className="ml-auto flex items-center gap-2">
           {usuario ? (
             <>
-              <div className="hidden items-center gap-2 sm:flex">
+              {usuario.rol !== 'root' && <Link href="/perfil" aria-label="Mi perfil" className="hidden items-center gap-2 sm:flex rounded-md hover:opacity-85">
                 <UserAvatar nombre={usuario.nombre} imagen={usuario.imagen} className="size-8" />
                 <div className="flex flex-col leading-tight">
                   <span className="text-sm font-medium">{usuario.usuario || usuario.nombre}</span>
@@ -77,7 +77,7 @@ export function SiteHeader({ usuario }: { usuario: UsuarioSesion | null }) {
                     {ETIQUETA_ROL[usuario.rol]}
                   </span>
                 </div>
-              </div>
+              </Link>}
               <LogoutButton />
             </>
           ) : (

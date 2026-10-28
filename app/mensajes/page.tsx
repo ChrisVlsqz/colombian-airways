@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, ne } from 'drizzle-orm'
 import { PageShell, Panel } from '@/components/page-shell'
 import { MensajeForm } from '@/components/mensaje-form'
 import { requerirUsuario } from '@/lib/session'
@@ -8,11 +8,12 @@ import { mensaje } from '@/lib/db/schema'
 export const metadata = { title: 'Mensajes' }
 export default async function MensajesPage() {
   const usuario = await requerirUsuario(['cliente'])
+  await db.update(mensaje).set({ leido: true }).where(and(eq(mensaje.clienteId, usuario.id), ne(mensaje.remitenteId, usuario.id), eq(mensaje.leido, false)))
   const rows = await db.select().from(mensaje).where(eq(mensaje.clienteId, usuario.id)).orderBy(asc(mensaje.createdAt))
   return <PageShell titulo="Mensajes" descripcion="Escribe a nuestro equipo y consulta tus conversaciones.">
     <Panel className="flex flex-col gap-6"><div className="max-h-[28rem] space-y-3 overflow-y-auto" aria-live="polite">
       {rows.length ? rows.map(m => <article key={m.id} className={`max-w-[85%] rounded-xl p-4 ${m.remitenteId === usuario.id ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted'}`}>
-        <p className="whitespace-pre-wrap break-words">{m.texto}</p><time className="mt-2 block text-xs opacity-70">{m.createdAt.toLocaleString('es-CO')}</time>
+        <p className="whitespace-pre-wrap break-words">{m.texto}</p><time className="mt-2 block text-xs opacity-70">{m.createdAt.toLocaleString('es-CO')}</time><span className="mt-1 block text-xs opacity-70">{m.remitenteId === usuario.id ? (m.leido ? 'Leído' : 'Enviado') : 'Recibido'}</span>
       </article>) : <p className="text-sm text-muted-foreground">Aún no tienes mensajes. Envíanos el primero.</p>}
     </div><MensajeForm/></Panel>
   </PageShell>

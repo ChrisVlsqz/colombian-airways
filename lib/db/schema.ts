@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
   date,
@@ -8,21 +9,23 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  email: text('email').notNull().unique(),
+  email: text('email').notNull(),
   emailVerified: boolean('emailVerified').notNull().default(false),
   image: text('image'),
   createdAt: timestamp('createdAt').notNull().defaultNow(),
   updatedAt: timestamp('updatedAt').notNull().defaultNow(),
-  username: text('username').unique(),
+  username: text('username'),
   displayUsername: text('displayUsername'),
   role: text('role').notNull().default('cliente'),
   mustChangePassword: boolean('mustChangePassword').notNull().default(false),
-})
+  active: boolean('active').notNull().default(true),
+}, (table) => [uniqueIndex('user_email_lower_unique').on(sql`lower(${table.email})`), uniqueIndex('user_username_lower_unique').on(sql`lower(${table.username})`)])
 
 export const session = pgTable('session', {
   id: text('id').primaryKey(),
@@ -66,12 +69,18 @@ export const verification = pgTable('verification', {
 
 export const perfil = pgTable('perfil', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
-  dni: text('dni').unique(),
+  tipoDocumento: text('tipo_documento'),
+  numeroDocumento: text('numero_documento'),
+  paisOrigen: text('pais_origen'),
+  departamento: text('departamento'),
+  municipio: text('municipio'),
   nombres: text('nombres'),
   apellidos: text('apellidos'),
   fechaNacimiento: date('fecha_nacimiento'),
-  lugarNacimiento: text('lugar_nacimiento'),
-  direccionFacturacion: text('direccion_facturacion'),
+  tipoVia: text('tipo_via'),
+  numeroVia: text('numero_via'),
+  complementoVia: text('complemento_via'),
+  direccionAdicional: text('direccion_adicional'),
   genero: text('genero'),
   aceptaTratamientoDatos: boolean('acepta_tratamiento_datos')
     .notNull()
@@ -79,7 +88,7 @@ export const perfil = pgTable('perfil', {
   registroCompleto: boolean('registro_completo').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
-})
+}, (table) => [uniqueIndex('perfil_documento_unico').on(table.tipoDocumento, sql`upper(${table.numeroDocumento})`)])
 
 export const cuentaFinanciera = pgTable('cuenta_financiera', {
   id: serial('id').primaryKey(),

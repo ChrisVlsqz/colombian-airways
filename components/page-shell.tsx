@@ -27,6 +27,6 @@ export function PageShell({
   )
 }
 
-export function Panel({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <section className={cn('rounded-xl border bg-card p-6 shadow-xs md:p-8', className)}>{children}</section>
+export function Panel({ children, className, id }: { children: React.ReactNode; className?: string; id?: string }) {
+  return <section id={id} className={cn('rounded-xl border bg-card p-6 shadow-xs md:p-8', className)}>{children}</section>
 }

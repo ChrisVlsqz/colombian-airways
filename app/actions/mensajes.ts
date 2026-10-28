@@ -44,7 +44,7 @@ export async function enviarMensajeCliente(
   await registrarActividad(sesion.id, 'MENSAJE_ENVIADO')
   revalidatePath('/mensajes')
   revalidatePath('/admin/mensajes')
-  return { ok: true }
+  return { ok: true, mensaje: 'Tu mensaje fue enviado y quedó registrado en la conversación.' }
 }
 
 /** HU-35: administrador responde a la conversación de un cliente. */

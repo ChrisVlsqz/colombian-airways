@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -10,32 +10,41 @@ type CampoProps = React.ComponentProps<'input'> & {
   etiqueta: string
   error?: string
   ayuda?: string
+  validationKey?: number
 }
 
-export function Campo({ etiqueta, error, ayuda, className, id, ...props }: CampoProps) {
+export function Campo({ etiqueta, error, ayuda, className, id, validationKey, onChange, ...props }: CampoProps) {
   const generado = useId()
   const campoId = id ?? generado
   const descId = `${campoId}-desc`
+  const [errorVisible, setErrorVisible] = useState(error)
+  useEffect(() => setErrorVisible(error), [error, validationKey])
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <Label htmlFor={campoId}>{etiqueta}</Label>
       <Input
         id={campoId}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error || ayuda ? descId : undefined}
+        aria-invalid={errorVisible ? true : undefined}
+        aria-describedby={errorVisible || ayuda ? descId : undefined}
         className="h-10"
+        onChange={(event) => {
+          onChange?.(event)
+          if (errorVisible) setErrorVisible(undefined)
+        }}
         {...props}
       />
-      <MensajeCampo id={descId} error={error} ayuda={ayuda} />
+      <MensajeCampo id={descId} error={errorVisible} ayuda={ayuda} />
     </div>
   )
 }
 
-export function CampoContrasena({ etiqueta, error, ayuda, className, id, ...props }: CampoProps) {
+export function CampoContrasena({ etiqueta, error, ayuda, className, id, validationKey, onChange, ...props }: CampoProps) {
   const generado = useId()
   const campoId = id ?? generado
   const descId = `${campoId}-desc`
   const [visible, setVisible] = useState(false)
+  const [errorVisible, setErrorVisible] = useState(error)
+  useEffect(() => setErrorVisible(error), [error, validationKey])
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <Label htmlFor={campoId}>{etiqueta}</Label>
@@ -43,9 +52,13 @@ export function CampoContrasena({ etiqueta, error, ayuda, className, id, ...prop
         <Input
           id={campoId}
           type={visible ? 'text' : 'password'}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error || ayuda ? descId : undefined}
+          aria-invalid={errorVisible ? true : undefined}
+          aria-describedby={errorVisible || ayuda ? descId : undefined}
           className="h-10 pr-10"
+          onChange={(event) => {
+            onChange?.(event)
+            if (errorVisible) setErrorVisible(undefined)
+          }}
           {...props}
         />
         <button
@@ -57,7 +70,7 @@ export function CampoContrasena({ etiqueta, error, ayuda, className, id, ...prop
           {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>
-      <MensajeCampo id={descId} error={error} ayuda={ayuda} />
+      <MensajeCampo id={descId} error={errorVisible} ayuda={ayuda} />
     </div>
   )
 }
@@ -66,20 +79,27 @@ type SelectorProps = React.ComponentProps<'select'> & {
   etiqueta: string
   error?: string
   opciones: readonly string[]
+  validationKey?: number
 }
 
-export function Selector({ etiqueta, error, opciones, className, id, ...props }: SelectorProps) {
+export function Selector({ etiqueta, error, opciones, className, id, validationKey, onChange, ...props }: SelectorProps) {
   const generado = useId()
   const campoId = id ?? generado
   const descId = `${campoId}-desc`
+  const [errorVisible, setErrorVisible] = useState(error)
+  useEffect(() => setErrorVisible(error), [error, validationKey])
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <Label htmlFor={campoId}>{etiqueta}</Label>
       <select
         id={campoId}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? descId : undefined}
+        aria-invalid={errorVisible ? true : undefined}
+        aria-describedby={errorVisible ? descId : undefined}
         className="h-10 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+        onChange={(event) => {
+          onChange?.(event)
+          if (errorVisible) setErrorVisible(undefined)
+        }}
         {...props}
       >
         <option value="">Selecciona una opción</option>
@@ -89,7 +109,7 @@ export function Selector({ etiqueta, error, opciones, className, id, ...props }:
           </option>
         ))}
       </select>
-      <MensajeCampo id={descId} error={error} />
+      <MensajeCampo id={descId} error={errorVisible} />
     </div>
   )
 }

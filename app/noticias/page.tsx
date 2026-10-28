@@ -16,7 +16,7 @@ export default async function NoticiasPage() {
   }
   return <PageShell titulo="Noticias" descripcion="Recibe novedades y promociones de Colombian Airways.">
     <Panel className="flex flex-col gap-4"><h2 className="font-heading text-xl font-semibold">Suscripción a noticias</h2>
-      {usuario && usuario.rol !== 'root' ? <SuscripcionControl activa={activa}/> : usuario ? <p>La suscripción está disponible para clientes y administradores.</p> : <p><Link className="text-primary underline" href="/iniciar-sesion">Inicia sesión</Link> o <Link className="text-primary underline" href="/registro">regístrate</Link> para suscribirte.</p>}
+      {usuario?.rol === 'administrador' ? <button type="button" className="inline-flex w-fit rounded-md bg-primary px-4 py-2 text-primary-foreground">Agregar noticias</button> : usuario && usuario.rol !== 'root' ? <SuscripcionControl activa={activa}/> : usuario ? <p>La suscripción está disponible para clientes y administradores.</p> : <p><Link className="text-primary underline" href="/iniciar-sesion">Inicia sesión</Link> o <Link className="text-primary underline" href="/registro">regístrate</Link> para suscribirte.</p>}
       <p className="text-sm text-muted-foreground">Aún no hay promociones publicadas. Te mostraremos aquí las noticias vigentes.</p>
     </Panel>
   </PageShell>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { AlertaFormulario, Campo, CampoContrasena } from '@/components/form-field'
 import { iniciarSesion } from '@/app/actions/auth'
@@ -30,6 +31,9 @@ export function LoginForm() {
       <Button type="submit" size="lg" disabled={pendiente} className="h-11 text-base">
         {pendiente ? 'Ingresando…' : 'Ingresar'}
       </Button>
+      <div className="flex flex-wrap justify-between gap-2 text-sm">
+        <Link className="text-primary underline" href="/recuperar-contrasena">¿Olvidaste tu contraseña?</Link>
+      </div>
     </form>
   )
 }

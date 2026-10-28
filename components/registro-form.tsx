@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { AlertaFormulario, Campo, CampoContrasena } from '@/components/form-field'
@@ -10,16 +10,17 @@ import { MENSAJE_POLITICA_CONTRASENA, type EstadoFormulario } from '@/lib/valida
 
 export function RegistroForm() {
   const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(registrarCliente, {})
+  const [validationKey, setValidationKey] = useState(0)
   const v = estado.valores ?? {}
   const e = estado.errores ?? {}
 
   return (
-    <form action={accion} className="flex flex-col gap-6" noValidate>
+    <form action={accion} onSubmit={() => setValidationKey((key) => key + 1)} onReset={(event) => event.preventDefault()} className="flex flex-col gap-6" noValidate>
       {estado.mensaje && <AlertaFormulario tipo="error">{estado.mensaje}</AlertaFormulario>}
 
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-2 font-heading text-lg font-semibold">Datos personales</legend>
-        <PersonalDataFields valores={v} errores={e} />
+        <PersonalDataFields valores={v} errores={e} validationKey={validationKey} />
       </fieldset>
 
       <Separator />
@@ -28,10 +29,21 @@ export function RegistroForm() {
         <legend className="mb-2 font-heading text-lg font-semibold">Datos de acceso</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <Campo
+            etiqueta="Correo electrónico"
+            name="email"
+            type="email"
+            defaultValue={v.email}
+            error={e.email}
+            validationKey={validationKey}
+            autoComplete="email"
+            required
+          />
+          <Campo
             etiqueta="Usuario"
             name="usuario"
             defaultValue={v.usuario}
             error={e.usuario}
+            validationKey={validationKey}
             autoComplete="username"
             required
           />
@@ -39,6 +51,7 @@ export function RegistroForm() {
             etiqueta="Contraseña"
             name="contrasena"
             error={e.contrasena}
+            validationKey={validationKey}
             ayuda={MENSAJE_POLITICA_CONTRASENA}
             autoComplete="new-password"
             required
