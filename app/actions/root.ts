@@ -7,7 +7,7 @@ import { db } from '@/lib/db'
 import { account, session, user } from '@/lib/db/schema'
 import { registrarActividad } from '@/lib/actividad'
 import { obtenerUsuarioActual } from '@/lib/session'
-import { contrasenaSchema, usuarioSchema, type EstadoFormulario } from '@/lib/validacion'
+import { contrasenaSchema, usuarioSchema, type EstadoFormulario, PoliticaContrasena } from '@/lib/validacion'
 
 /** HU-06: root crea un administrador con usuario y contraseña inicial. */
 export async function crearAdministrador(
@@ -31,6 +31,9 @@ export async function crearAdministrador(
   if (!u.success || !c.success) return { errores, valores }
 
   const usuario = u.data
+  if (PoliticaContrasena.validarIdentificadores(c.data, [usuario])) {
+    return { errores: { contrasena: 'La contraseña no puede ser igual al nombre de usuario.' }, valores }
+  }
   const normalizado = usuario.toLowerCase()
   const [existente] = await db
     .select({ id: user.id })
@@ -42,7 +45,7 @@ export async function crearAdministrador(
   }
 
   const userId = crypto.randomUUID()
-  const hash = await hashPassword(contrasena)
+  const hash = await hashPassword(c.data)
   try {
     await db.transaction(async (tx) => {
       await tx.insert(user).values({

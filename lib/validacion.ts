@@ -7,10 +7,19 @@ export const MENSAJE_POLITICA_CONTRASENA =
 
 export const contrasenaSchema = z
   .string()
+  .trim()
   .min(8, MENSAJE_POLITICA_CONTRASENA)
   .max(128, 'La contraseña es demasiado larga.')
+  .regex(/^\S+$/, 'La contraseña no puede contener espacios en blanco.')
   .regex(/[A-Za-z]/, MENSAJE_POLITICA_CONTRASENA)
   .regex(/\d/, MENSAJE_POLITICA_CONTRASENA)
+
+export class PoliticaContrasena {
+  static validarIdentificadores(contrasena: string, identificadores: Array<string | null | undefined>) {
+    const normalizada = contrasena.trim().toLocaleLowerCase('es-CO')
+    return identificadores.some((identificador) => identificador?.trim().toLocaleLowerCase('es-CO') === normalizada)
+  }
+}
 
 export const usuarioSchema = z
   .string()

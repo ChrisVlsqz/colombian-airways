@@ -18,7 +18,13 @@ export type UsuarioSesion = {
 }
 
 export const obtenerUsuarioActual = cache(async (): Promise<UsuarioSesion | null> => {
-  const session = await auth.api.getSession({ headers: await headers() })
+  let session: Awaited<ReturnType<typeof auth.api.getSession>>
+  try {
+    session = await auth.api.getSession({ headers: await headers() })
+  } catch {
+    // A revoked or malformed Better Auth cookie is an unauthenticated request.
+    return null
+  }
   if (!session?.user) return null
   const u = session.user as typeof session.user & {
     role?: string

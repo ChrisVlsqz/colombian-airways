@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { and, eq, or, sql, like, ilike } from 'drizzle-orm'
 import { hashPassword } from 'better-auth/crypto'
+import { z } from 'zod'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { randomBytes, createHash } from 'node:crypto'
@@ -23,7 +24,9 @@ import {
   registroSchema,
   valoresDeFormulario,
   type EstadoFormulario,
+  PoliticaContrasena,
 } from '@/lib/validacion'
+import { crearOtp, eliminarOtp, enviarOtp, nuevoRetoOtp, verificarOtp } from '@/lib/otp'
 
 export async function buscarDuplicados(datos: {
   email: string
@@ -70,6 +73,10 @@ export async function registrarCliente(
   }
   const d = parsed.data
 
+  if (PoliticaContrasena.validarIdentificadores(d.contrasena, [d.usuario, d.numeroDocumento, d.email])) {
+    return { errores: { contrasena: 'La contraseña no puede ser igual a tu usuario, documento o correo.' }, valores }
+  }
+
   const duplicados = await buscarDuplicados({ email: d.email, usuario: d.usuario, tipoDocumento: d.tipoDocumento, numeroDocumento: d.numeroDocumento })
   if (Object.keys(duplicados).length > 0) {
     return { errores: duplicados, valores, mensaje: 'Algunos datos ya están registrados.' }
@@ -77,9 +84,11 @@ export async function registrarCliente(
 
   const userId = crypto.randomUUID()
   const hash = await hashPassword(d.contrasena)
+  let otpChallenge = ''
+  let otpCode = ''
 
   try {
-    await db.transaction(async (tx) => {
+    const otp = await db.transaction(async (tx) => {
       await tx.insert(user).values({
         id: userId,
         name: `${d.nombres} ${d.apellidos}`,
@@ -88,6 +97,9 @@ export async function registrarCliente(
         username: d.usuario.toLowerCase(),
         displayUsername: d.usuario,
         role: 'cliente',
+        // PENDIENTE_VERIFICACION is represented by inactive + unverified until the OTP is confirmed.
+        active: false,
+        emailVerified: false,
       })
       await tx.insert(account).values({
         id: crypto.randomUUID(),
@@ -115,7 +127,12 @@ export async function registrarCliente(
         registroCompleto: true,
       })
       await tx.insert(cuentaFinanciera).values({ userId })
+      const challenge = nuevoRetoOtp()
+      const otp = await crearOtp(tx, challenge, 'registro', userId, d.email, `${d.nombres} ${d.apellidos}`)
+      return { challenge, code: otp.code }
     })
+    otpChallenge = otp.challenge
+    otpCode = otp.code
   } catch (error) {
     console.error('Error registrando cliente', error)
     return {
@@ -123,9 +140,67 @@ export async function registrarCliente(
       mensaje: 'No pudimos completar el registro. Intenta nuevamente en unos minutos.',
     }
   }
+  try {
+    await enviarOtp(d.email, `${d.nombres} ${d.apellidos}`, otpCode, 'registro')
+  } catch (error) {
+    console.error('Error enviando OTP de registro', error)
+    await db.transaction(async (tx) => { await tx.delete(user).where(eq(user.id, userId)) })
+    return { valores, mensaje: 'No pudimos enviar el código. Revisa el correo electrónico e inténtalo de nuevo.' }
+  }
+  await registrarActividad(userId, 'REGISTRO_PENDIENTE_VERIFICACION', `Usuario ${d.usuario}`)
+  return { ok: true, mensaje: 'Te enviamos un código de verificación por correo.', valores: { otpChallenge } }
+}
 
-  await registrarActividad(userId, 'REGISTRO_CLIENTE', `Usuario ${d.usuario}`)
-  redirect('/iniciar-sesion?registro=ok')
+const otpFormSchema = z.object({ challenge: z.string().regex(/^[a-f0-9]{64}$/), codigo: z.string().regex(/^\d{6}$/) })
+
+export async function verificarRegistroOtp(_prev: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
+  const parsed = otpFormSchema.safeParse(Object.fromEntries(formData))
+  if (!parsed.success) return { errores: { codigo: 'Ingresa el código de 6 dígitos.' } }
+  const result = await verificarOtp(parsed.data.challenge, parsed.data.codigo, 'registro')
+  if (result.error) return { valores: { otpChallenge: parsed.data.challenge }, errores: { codigo: result.error } }
+  const updated = await db.transaction(async (tx) => {
+    const [consumido] = await tx.delete(verification).where(eq(verification.id, result.rowId)).returning({ id: verification.id })
+    if (!consumido) return undefined
+    const [row] = await tx.update(user).set({ active: true, emailVerified: true, updatedAt: new Date() })
+      .where(and(eq(user.id, result.data.subjectId), eq(user.active, false))).returning({ id: user.id })
+    return row
+  })
+  if (!updated) return { mensaje: 'Esta cuenta ya fue activada o cancelada. Inicia sesión o regístrate de nuevo.' }
+  await registrarActividad(updated.id, 'REGISTRO_CLIENTE')
+  return { ok: true, mensaje: 'Correo verificado. Ya puedes iniciar sesión.' }
+}
+
+export async function reenviarOtpRegistro(_prev: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
+  const challenge = String(formData.get('challenge') ?? '')
+  if (!/^[a-f0-9]{64}$/.test(challenge)) return { mensaje: 'Inicia nuevamente el registro.' }
+  const [row] = await db.select().from(verification).where(eq(verification.identifier, `otp:${challenge}`)).limit(1)
+  if (!row) return { mensaje: 'Inicia nuevamente el registro.' }
+  const payload = JSON.parse(row.value) as { purpose: string; subjectId: string; email: string; name: string }
+  if (payload.purpose !== 'registro') return { mensaje: 'El código no corresponde a este proceso.' }
+  const [pendingUser] = await db.select({ active: user.active }).from(user).where(eq(user.id, payload.subjectId)).limit(1)
+  if (!pendingUser || pendingUser.active) return { mensaje: 'La cuenta ya no está pendiente de verificación.' }
+  const next = await db.transaction(async (tx) => crearOtp(tx, challenge, 'registro', payload.subjectId, payload.email, payload.name))
+  try {
+    await enviarOtp(payload.email, payload.name, next.code, 'registro')
+    return { ok: true, mensaje: 'Enviamos un nuevo código.', valores: { otpChallenge: challenge } }
+  } catch (error) {
+    console.error('Error reenviando OTP', error)
+    return { valores: { otpChallenge: challenge }, mensaje: 'No pudimos enviar el código. Revisa el correo electrónico e inténtalo de nuevo.' }
+  }
+}
+
+export async function cancelarRegistro(formData: FormData) {
+  const challenge = String(formData.get('challenge') ?? '')
+  if (/^[a-f0-9]{64}$/.test(challenge)) {
+    const [row] = await db.select().from(verification).where(eq(verification.identifier, `otp:${challenge}`)).limit(1)
+    if (row) {
+      const payload = JSON.parse(row.value) as { purpose: string; subjectId: string }
+      if (payload.purpose === 'registro') {
+        await db.transaction(async (tx) => tx.delete(user).where(and(eq(user.id, payload.subjectId), eq(user.active, false))))
+      }
+    }
+  }
+  redirect('/registro?cancelado=1')
 }
 
 /** HU-02: inicio de sesión con usuario (o Id para root) y contraseña, con bloqueo tras intentos fallidos. */
@@ -271,13 +346,53 @@ export async function recuperarContrasenaPorFechaNacimiento(
     const confirmacion = String(formData.get('confirmacion') ?? '')
     const politica = contrasenaSchema.safeParse(nueva)
     if (!politica.success) return { errores: { contrasena: politica.error.issues[0].message }, valores: { token } }
-    if (nueva !== confirmacion) return { errores: { confirmacion: 'Las contraseñas no coinciden.' }, valores: { token } }
+    if (nueva.trim() !== confirmacion.trim()) return { errores: { confirmacion: 'Las contraseñas no coinciden.' }, valores: { token } }
+    const [reset] = await db.select({ userId: verification.value }).from(verification)
+      .where(eq(verification.identifier, `reset-password:${token}`)).limit(1)
+    if (reset) {
+      const [identidad] = await db.select({ username: user.username, email: user.email, numeroDocumento: perfil.numeroDocumento })
+        .from(user).leftJoin(perfil, eq(perfil.userId, user.id)).where(eq(user.id, reset.userId)).limit(1)
+      if (PoliticaContrasena.validarIdentificadores(politica.data, [identidad?.username, identidad?.numeroDocumento, identidad?.email])) {
+        return { errores: { contrasena: 'La contraseña no puede ser igual a tu usuario, documento o correo.' }, valores: { token } }
+      }
+    }
     try {
-      await auth.api.resetPassword({ body: { newPassword: nueva, token } })
+      await auth.api.resetPassword({ body: { newPassword: politica.data, token } })
       return { ok: true, mensaje: 'Tu contraseña se actualizó y cerramos tus sesiones activas.' }
     } catch {
       return { mensaje: 'La autorización venció o ya fue utilizada. Inicia de nuevo la recuperación.', valores: { token } }
     }
+  }
+
+  const otpChallenge = String(formData.get('challenge') ?? '')
+  if (otpChallenge) {
+    if (formData.get('reenviar') === '1') {
+      if (!/^[a-f0-9]{64}$/.test(otpChallenge)) return { mensaje: 'Inicia nuevamente la recuperación.' }
+      const [row] = await db.select().from(verification).where(eq(verification.identifier, `otp:${otpChallenge}`)).limit(1)
+      if (!row) return { mensaje: 'El código venció. Inicia nuevamente la recuperación.' }
+      const payload = JSON.parse(row.value) as { purpose: string; subjectId: string; email: string; name: string }
+      if (payload.purpose !== 'recuperacion') return { mensaje: 'El código no corresponde a este proceso.' }
+      const nuevo = await db.transaction(async (tx) => crearOtp(tx, otpChallenge, 'recuperacion', payload.subjectId, payload.email, payload.name))
+      try {
+        await enviarOtp(payload.email, payload.name, nuevo.code, 'recuperacion')
+        return { ok: true, mensaje: 'Enviamos un nuevo código.', valores: { otpChallenge } }
+      } catch (error) {
+        console.error('Error reenviando OTP de recuperación', error)
+        return { valores: { otpChallenge }, mensaje: 'No pudimos enviar el código. Inténtalo de nuevo.' }
+      }
+    }
+    const parsed = otpFormSchema.safeParse(Object.fromEntries(formData))
+    if (!parsed.success) return { valores: { otpChallenge }, errores: { codigo: 'Ingresa el código de 6 dígitos.' } }
+    const result = await verificarOtp(parsed.data.challenge, parsed.data.codigo, 'recuperacion')
+    if (result.error) return { valores: { otpChallenge }, errores: { codigo: result.error } }
+    const resetToken = randomBytes(32).toString('hex')
+    const expiresAt = new Date(Date.now() + 10 * 60_000)
+    await db.transaction(async (tx) => {
+      await tx.delete(verification).where(and(like(verification.identifier, 'reset-password:%'), eq(verification.value, result.data.subjectId)))
+      await tx.insert(verification).values({ id: crypto.randomUUID(), identifier: `reset-password:${resetToken}`, value: result.data.subjectId, expiresAt })
+      await tx.delete(verification).where(eq(verification.id, result.rowId))
+    })
+    return { ok: true, mensaje: 'Código validado. Define una contraseña nueva.', valores: { token: resetToken } }
   }
 
   const email = String(formData.get('email') ?? '').trim().toLowerCase()
@@ -292,7 +407,7 @@ export async function recuperarContrasenaPorFechaNacimiento(
   }
 
   try {
-  const [cuenta] = await db.select({ id: user.id }).from(user)
+  const [cuenta] = await db.select({ id: user.id, name: user.name }).from(user)
     .where(eq(user.email, email)).limit(1)
   const claveLimite = cuenta
     ? `recuperacion:${cuenta.id}`
@@ -324,18 +439,16 @@ export async function recuperarContrasenaPorFechaNacimiento(
   }
 
   await db.delete(intentoLogin).where(eq(intentoLogin.identificador, claveLimite))
-  const resetToken = randomBytes(32).toString('hex')
-  const expiresAt = new Date(Date.now() + 10 * 60_000)
-  await db.transaction(async (tx) => {
-    await tx.delete(verification).where(and(like(verification.identifier, 'reset-password:%'), eq(verification.value, cuenta.id)))
-    await tx.insert(verification).values({
-      id: crypto.randomUUID(),
-      identifier: `reset-password:${resetToken}`,
-      value: cuenta.id,
-      expiresAt,
-    })
-  })
-  return { ok: true, mensaje: 'Los datos coinciden. Define una contraseña nueva.', valores: { token: resetToken } }
+  const challenge = nuevoRetoOtp()
+  const otp = await db.transaction(async (tx) => crearOtp(tx, challenge, 'recuperacion', cuenta.id, email, cuenta.name))
+  try {
+    await enviarOtp(email, cuenta.name, otp.code, 'recuperacion')
+  } catch (error) {
+    console.error('Error enviando OTP de recuperación', error)
+    await eliminarOtp(challenge)
+    return { mensaje: 'No pudimos enviar el código. Revisa el correo electrónico e inténtalo de nuevo.', valores }
+  }
+  return { ok: true, mensaje: 'Los datos coinciden. Revisa tu correo e ingresa el código de verificación.', valores: { otpChallenge: challenge } }
   } catch (error) {
     console.error('Error procesando la recuperación de contraseña', error)
     return { mensaje: 'No fue posible procesar la recuperación en este momento. Intenta de nuevo más tarde.', valores }

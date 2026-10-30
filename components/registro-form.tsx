@@ -5,14 +5,29 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { AlertaFormulario, Campo, CampoContrasena } from '@/components/form-field'
 import { PersonalDataFields } from '@/components/personal-data-fields'
-import { registrarCliente } from '@/app/actions/auth'
+import { cancelarRegistro, reenviarOtpRegistro, registrarCliente, verificarRegistroOtp } from '@/app/actions/auth'
 import { MENSAJE_POLITICA_CONTRASENA, type EstadoFormulario } from '@/lib/validacion'
 
 export function RegistroForm() {
   const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(registrarCliente, {})
+  const [estadoOtp, accionOtp, pendienteOtp] = useActionState<EstadoFormulario, FormData>(verificarRegistroOtp, {})
+  const [estadoReenvio, accionReenvio, pendienteReenvio] = useActionState<EstadoFormulario, FormData>(reenviarOtpRegistro, {})
   const [validationKey, setValidationKey] = useState(0)
   const v = estado.valores ?? {}
   const e = estado.errores ?? {}
+  const challenge = estado.valores?.otpChallenge ?? estadoOtp.valores?.otpChallenge ?? estadoReenvio.valores?.otpChallenge
+
+  if (estadoOtp.ok) return <div className="flex flex-col gap-4"><AlertaFormulario tipo="exito">{estadoOtp.mensaje}</AlertaFormulario><a className="text-sm font-medium text-primary underline" href="/iniciar-sesion">Iniciar sesión</a></div>
+  if (challenge) return <div className="flex flex-col gap-4">
+    <AlertaFormulario tipo={estadoReenvio.ok ? 'exito' : 'error'}>{estadoReenvio.mensaje ?? estado.mensaje ?? 'Ingresa el código que enviamos a tu correo.'}</AlertaFormulario>
+    <form action={accionOtp} className="flex flex-col gap-4">
+      <input type="hidden" name="challenge" value={challenge}/>
+      <Campo etiqueta="Código de verificación" name="codigo" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required error={estadoOtp.errores?.codigo}/>
+      <Button type="submit" disabled={pendienteOtp}>{pendienteOtp ? 'Verificando…' : 'Verificar correo'}</Button>
+    </form>
+    <form action={accionReenvio}><input type="hidden" name="challenge" value={challenge}/><Button type="submit" variant="outline" disabled={pendienteReenvio}>{pendienteReenvio ? 'Enviando…' : 'Reenviar código'}</Button></form>
+    <form action={cancelarRegistro}><input type="hidden" name="challenge" value={challenge}/><Button type="submit" variant="ghost">Cancelar registro</Button></form>
+  </div>
 
   return (
     <form action={accion} onSubmit={() => setValidationKey((key) => key + 1)} onReset={(event) => event.preventDefault()} className="flex flex-col gap-6" noValidate>

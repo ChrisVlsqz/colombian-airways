@@ -11,10 +11,10 @@ export const metadata: Metadata = { title: 'Iniciar sesión' }
 export default async function IniciarSesionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ registro?: string }>
+  searchParams: Promise<{ registro?: string; updated?: string }>
 }) {
   if (await obtenerUsuarioActual()) redirect('/')
-  const { registro } = await searchParams
+  const { registro, updated } = await searchParams
   return (
     <PageShell
       ancho="max-w-md"
@@ -31,7 +31,7 @@ export default async function IniciarSesionPage({
       <div className="flex flex-col gap-4">
         {registro === 'ok' && <AlertaFormulario tipo="exito">Tu cuenta se creó correctamente. Ya puedes iniciar sesión.</AlertaFormulario>}
         <Panel>
-          <LoginForm />
+          <LoginForm contraseñaActualizada={updated === 'true'} />
         </Panel>
       </div>
     </PageShell>
