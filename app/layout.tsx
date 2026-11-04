@@ -5,7 +5,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 import { InactivityWatcher } from '@/components/inactivity-watcher'
-import { obtenerUsuarioActual } from '@/lib/session'
+import { obtenerUsuarioActual, tieneSesionInvalida } from '@/lib/session'
+import { InvalidSessionGuard } from '@/components/invalid-session-guard'
 import { MINUTOS_INACTIVIDAD_SESION } from '@/lib/auth'
 import './globals.css'
 
@@ -40,6 +41,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const sesionInvalida = await tieneSesionInvalida()
   const usuario = await obtenerUsuarioActual()
   return (
     <html lang="es" className={`${inter.variable} ${exo.variable} light`}>
@@ -47,6 +49,7 @@ export default async function RootLayout({
         <SiteHeader usuario={usuario} />
         <div className="flex flex-1 flex-col">{children}</div>
         <SiteFooter />
+        <InvalidSessionGuard invalid={sesionInvalida} />
         {usuario && <InactivityWatcher minutos={MINUTOS_INACTIVIDAD_SESION} />}
         <Toaster richColors position="top-center" />
         {process.env.NODE_ENV === 'production' && <Analytics />}

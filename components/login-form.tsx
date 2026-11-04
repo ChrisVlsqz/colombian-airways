@@ -1,16 +1,16 @@
 'use client'
 
-import { useActionState, useEffect } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { AlertaFormulario, Campo, CampoContrasena } from '@/components/form-field'
+import { Campo, CampoContrasena } from '@/components/form-field'
 import { iniciarSesion } from '@/app/actions/auth'
-import type { EstadoFormulario } from '@/lib/validacion'
 
 export function LoginForm({ contraseñaActualizada = false }: { contraseñaActualizada?: boolean }) {
-  const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(iniciarSesion, {})
-  const e = estado.errores ?? {}
+  const [isLoading, setIsLoading] = useState(false)
+  const [usuario, setUsuario] = useState('')
+  const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
     if (contraseñaActualizada) {
@@ -18,26 +18,50 @@ export function LoginForm({ contraseñaActualizada = false }: { contraseñaActua
     }
   }, [contraseñaActualizada])
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (isLoading) return
+    setIsLoading(true)
+    const formData = new FormData(event.currentTarget)
+    try {
+      const result = await iniciarSesion(formData)
+      if (!result?.success) {
+        toast.error(result?.message || 'No fue posible iniciar sesión.')
+        const passwordInput = formRef.current?.elements.namedItem('contrasena')
+        if (passwordInput instanceof HTMLInputElement) passwordInput.value = ''
+        return
+      }
+      // Better Auth issues the new session cookie on successful sign-in, replacing
+      // the cookie for any account previously signed in in this browser.
+      window.location.assign(result.redirectTo || '/')
+    } catch (error) {
+      console.error('Error en el inicio de sesión:', error)
+      toast.error('Ocurrió un error al iniciar sesión. Inténtalo de nuevo.')
+      const passwordInput = formRef.current?.elements.namedItem('contrasena')
+      if (passwordInput instanceof HTMLInputElement) passwordInput.value = ''
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   return (
-    <form action={accion} className="flex flex-col gap-5" noValidate>
-      {estado.mensaje && <AlertaFormulario tipo="error">{estado.mensaje}</AlertaFormulario>}
+    <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
       <Campo
         etiqueta="Usuario o Id"
         name="usuario"
-        defaultValue={estado.valores?.usuario}
-        error={e.usuario}
+        value={usuario}
+        onChange={(event) => setUsuario(event.target.value)}
         autoComplete="username"
         required
       />
       <CampoContrasena
         etiqueta="Contraseña"
         name="contrasena"
-        error={e.contrasena}
         autoComplete="current-password"
         required
       />
-      <Button type="submit" size="lg" disabled={pendiente} className="h-11 text-base">
-        {pendiente ? 'Ingresando…' : 'Ingresar'}
+      <Button type="submit" size="lg" disabled={isLoading} className="h-11 text-base">
+        {isLoading ? 'Ingresando…' : 'Ingresar'}
       </Button>
       <div className="flex flex-wrap justify-between gap-2 text-sm">
         <Link className="text-primary underline" href="/recuperar-contrasena">¿Olvidaste tu contraseña?</Link>

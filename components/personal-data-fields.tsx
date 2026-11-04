@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import { Campo, Selector } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
-import { GENEROS, PAISES, TIPOS_DOCUMENTO, TIPOS_VIA, type ErroresCampo } from '@/lib/validacion'
+import { errorFechaNacimiento, GENEROS, PAISES, TIPOS_DOCUMENTO, TIPOS_VIA, type ErroresCampo } from '@/lib/validacion'
 
 const MAX_BYTES_IMAGEN = 1_000_000
 const UBICACIONES: Record<string, string[]> = {
@@ -251,6 +251,8 @@ export function PersonalDataFields({
   const [paisOrigen, setPaisOrigen] = useState(v.paisOrigen ?? '')
   const [genero, setGenero] = useState(v.genero ?? '')
   const [tipoVia, setTipoVia] = useState(v.tipoVia ?? '')
+  const [errorFecha, setErrorFecha] = useState<string | undefined>(e.fechaNacimiento)
+  useEffect(() => setErrorFecha(e.fechaNacimiento), [e.fechaNacimiento, validationKey])
   const firmaValores = JSON.stringify([
     v.tipoDocumento, v.departamento, v.municipio, v.paisOrigen, v.genero, v.tipoVia,
   ])
@@ -283,7 +285,18 @@ export function PersonalDataFields({
     lector.readAsDataURL(archivo)
   }
 
-  const hoy = new Date().toISOString().slice(0, 10)
+  const ahora = new Date()
+  const formatoFechaLocal = (fecha: Date) => `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
+  const fechaMenosAnios = (anios: number) => {
+    const fecha = new Date(ahora.getFullYear() - anios, ahora.getMonth(), 1)
+    const ultimoDiaMes = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0).getDate()
+    fecha.setDate(Math.min(ahora.getDate(), ultimoDiaMes))
+    return formatoFechaLocal(fecha)
+  }
+  const fechaMinimaDate = new Date(`${fechaMenosAnios(121)}T00:00:00`)
+  fechaMinimaDate.setDate(fechaMinimaDate.getDate() + 1)
+  const fechaMinima = formatoFechaLocal(fechaMinimaDate)
+  const fechaMaxima = fechaMenosAnios(18)
 
   return (
     <div className="flex flex-col gap-5">
@@ -346,9 +359,11 @@ export function PersonalDataFields({
           etiqueta="Fecha de nacimiento"
           name="fechaNacimiento"
           type="date"
-          max={hoy}
+          min={fechaMinima}
+          max={fechaMaxima}
           defaultValue={v.fechaNacimiento}
-          error={e.fechaNacimiento}
+          error={errorFecha}
+          onChange={(event) => setErrorFecha(errorFechaNacimiento(event.target.value) ?? undefined)}
           validationKey={validationKey}
           autoComplete="bday"
           required

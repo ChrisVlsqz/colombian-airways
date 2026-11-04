@@ -9,16 +9,16 @@ import { cn } from '@/lib/utils'
 type Enlace = { href: string; etiqueta: string }
 
 function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
-  if (!usuario) {
+  if (!usuario?.rol || !Object.hasOwn(ETIQUETA_ROL, usuario.rol)) {
     return [
       { href: '/', etiqueta: 'Inicio' },
       { href: '/noticias', etiqueta: 'Noticias' },
     ]
   }
-  if (usuario.rol === 'root') {
+  if (usuario?.rol === 'root') {
     return [{ href: '/root', etiqueta: 'Panel root' }]
   }
-  if (usuario.rol === 'administrador') {
+  if (usuario?.rol === 'administrador') {
     return [
       { href: '/admin/mensajes', etiqueta: 'Mensajes' },
       { href: '/noticias', etiqueta: 'Noticias' },
@@ -67,14 +67,14 @@ export function SiteHeader({ usuario }: { usuario: UsuarioSesion | null }) {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
-          {usuario ? (
+          {usuario?.rol && Object.hasOwn(ETIQUETA_ROL, usuario.rol) ? (
             <>
-              {usuario.rol !== 'root' && <Link href="/perfil" aria-label="Mi perfil" className="hidden items-center gap-2 sm:flex rounded-md hover:opacity-85">
-                <UserAvatar nombre={usuario.nombre} imagen={usuario.imagen} className="size-8" />
+              {usuario?.rol !== 'root' && <Link href="/perfil" aria-label="Mi perfil" className="hidden items-center gap-2 sm:flex rounded-md hover:opacity-85">
+                <UserAvatar nombre={usuario?.nombre ?? ''} imagen={usuario?.imagen ?? null} className="size-8" />
                 <div className="flex flex-col leading-tight">
-                  <span className="text-sm font-medium">{usuario.usuario || usuario.nombre}</span>
+                  <span className="text-sm font-medium">{usuario?.usuario || usuario?.nombre}</span>
                   <span className="text-xs text-primary-foreground/70">
-                    {ETIQUETA_ROL[usuario.rol]}
+                    {usuario?.rol ? ETIQUETA_ROL[usuario.rol] : ''}
                   </span>
                 </div>
               </Link>}

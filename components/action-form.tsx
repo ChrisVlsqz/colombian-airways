@@ -94,8 +94,9 @@ export function CrearAdminForm() {
   const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(crearAdministrador, {})
   return <form action={accion} className="flex flex-col gap-4">
     {estado.mensaje && <AlertaFormulario tipo={estado.ok ? 'exito' : 'error'}>{estado.mensaje}</AlertaFormulario>}
-    <Campo etiqueta="Usuario del administrador" name="usuario" required defaultValue={estado.valores?.usuario} error={estado.errores?.usuario}/>
-    <CampoContrasena etiqueta="Contraseña inicial" name="contrasena" required autoComplete="new-password" ayuda={MENSAJE_POLITICA_CONTRASENA} error={estado.errores?.contrasena}/>
-    <Button type="submit" disabled={pendiente}>{pendiente ? 'Creando…' : 'Crear administrador'}</Button>
+    <Campo etiqueta="Usuario del administrador" name="usuario" required autoComplete="username" defaultValue={estado.valores?.usuario} error={estado.errores?.usuario}/>
+    <Campo etiqueta="Correo electrónico" name="email" type="email" required autoComplete="email" defaultValue={estado.valores?.email} error={estado.errores?.email}/>
+    <p className="text-sm text-muted-foreground">Enviaremos una clave temporal al correo. El administrador tendrá que cambiarla al iniciar sesión.</p>
+    <Button type="submit" disabled={pendiente}>{pendiente ? 'Creando y enviando clave…' : 'Crear administrador'}</Button>
   </form>
 }

@@ -7,7 +7,12 @@ import { user } from '@/lib/db/schema'
 
 export const metadata = { title: 'Mi perfil' }
 export default async function PerfilPage({ searchParams }: { searchParams: Promise<{ completar?: string }> }) {
-  const sesion = await requerirUsuario(['cliente', 'administrador'])
+  const sesion = await requerirUsuario(['cliente', 'administrador'], { permitirCambioContrasena: true })
+  if (sesion.rol === 'administrador' && sesion.debeCambiarContrasena) {
+    return <PageShell ancho="max-w-md" titulo="Cambia tu contraseña temporal" descripcion="Debes cambiar la clave temporal antes de acceder a los módulos de administración.">
+      <Panel><CambioContrasenaForm/></Panel>
+    </PageShell>
+  }
   const [p, u] = await Promise.all([obtenerPerfil(sesion.id), db.select().from(user).where(eq(user.id, sesion.id)).limit(1)])
   const datos = p?.fechaNacimiento ? String(p.fechaNacimiento).slice(0, 10) : ''
   const completar = (await searchParams).completar === '1' && sesion.rol === 'administrador'

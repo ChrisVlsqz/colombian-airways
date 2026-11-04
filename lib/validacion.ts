@@ -29,13 +29,37 @@ export const usuarioSchema = z
   .regex(/^[a-zA-Z0-9_.]+$/, 'Usa solo letras, números, puntos o guiones bajos.')
   .transform((v) => v.toLowerCase())
 
-function edad(fecha: Date) {
+function edad(fecha: string) {
+  const [anioNacimiento, mesNacimiento, diaNacimiento] = fecha.split('-').map(Number)
   const hoy = new Date()
-  let anios = hoy.getFullYear() - fecha.getFullYear()
-  const m = hoy.getMonth() - fecha.getMonth()
-  if (m < 0 || (m === 0 && hoy.getDate() < fecha.getDate())) anios--
+  let anios = hoy.getFullYear() - anioNacimiento
+  const mesActual = hoy.getMonth() + 1
+  if (mesActual < mesNacimiento || (mesActual === mesNacimiento && hoy.getDate() < diaNacimiento)) anios--
   return anios
 }
+
+function fechaCalendarioValida(valor: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false
+  const [anio, mes, dia] = valor.split('-').map(Number)
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia))
+  return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia
+}
+
+export function errorFechaNacimiento(valor: string) {
+  if (!fechaCalendarioValida(valor)) return 'Ingresa una fecha de nacimiento válida.'
+  const nacimiento = new Date(`${valor}T00:00:00`)
+  const hoy = new Date()
+  if (nacimiento > hoy) return 'La fecha de nacimiento no puede ser futura.'
+  const anios = edad(valor)
+  if (anios < 18) return 'Debes tener al menos 18 años para registrarte.'
+  if (anios > 120) return 'La edad máxima permitida es de 120 años.'
+  return null
+}
+
+const fechaNacimientoSchema = z.string().superRefine((fecha, ctx) => {
+  const error = errorFechaNacimiento(fecha)
+  if (error) ctx.addIssue({ code: 'custom', message: error })
+})
 
 const MAX_IMAGEN = 1_400_000
 export const TIPOS_DOCUMENTO = ['CC', 'CE', 'NIT', 'PA'] as const
@@ -58,15 +82,7 @@ export const datosPersonalesSchema = z.object({
   municipio: z.string().trim().optional().default(''),
   nombres: z.string().trim().min(2, 'Ingresa tus nombres.').max(80).transform(normalizarNombre),
   apellidos: z.string().trim().min(2, 'Ingresa tus apellidos.').max(80).transform(normalizarNombre),
-  fechaNacimiento: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Ingresa una fecha válida.')
-    .refine((v) => new Date(`${v}T00:00:00`) <= new Date(), {
-      message: 'La fecha de nacimiento no puede ser futura.',
-    })
-    .refine((v) => edad(new Date(`${v}T00:00:00`)) >= 18, {
-      message: 'Debes ser mayor de edad para registrarte.',
-    }),
+  fechaNacimiento: fechaNacimientoSchema,
   tipoVia: z.enum(TIPOS_VIA, { message: 'Selecciona el tipo de vía.' }),
   numeroVia: z.string().trim().min(1, 'Ingresa el número principal.').max(20),
   complementoVia: z.string().trim().max(40),

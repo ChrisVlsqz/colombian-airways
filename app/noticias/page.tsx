@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { eq } from 'drizzle-orm'
+import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { obtenerUsuarioActual } from '@/lib/session'
 import { suscripcionNoticias } from '@/lib/db/schema'
@@ -9,6 +10,7 @@ import { SuscripcionControl } from '@/components/suscripcion-control'
 export const metadata = { title: 'Noticias' }
 export default async function NoticiasPage() {
   const usuario = await obtenerUsuarioActual()
+  if (usuario?.rol === 'administrador' && usuario.debeCambiarContrasena) redirect('/perfil?cambiar-contrasena=1')
   let activa = false
   if (usuario) {
     const [s] = await db.select({ activa: suscripcionNoticias.activa }).from(suscripcionNoticias).where(eq(suscripcionNoticias.userId, usuario.id)).limit(1)

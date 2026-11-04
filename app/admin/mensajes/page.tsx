@@ -29,6 +29,8 @@ export default async function AdminMensajesPage({ searchParams }: { searchParams
       id: mensaje.id,
       remitenteId: mensaje.remitenteId,
       remitenteRol: user.role,
+      remitenteNombre: user.name,
+      remitenteUsuario: user.displayUsername,
       texto: mensaje.texto,
       createdAt: mensaje.createdAt,
       leido: mensaje.leido,
@@ -41,9 +43,10 @@ export default async function AdminMensajesPage({ searchParams }: { searchParams
         {rows.map(m => {
           const enviadoPorAdministracion = m.remitenteRol === 'administrador'
           return <article key={m.id} className={`max-w-[85%] rounded-xl p-3 ${enviadoPorAdministracion ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted'}`}>
+            <p className="mb-1 text-xs font-semibold">{enviadoPorAdministracion ? `Respondió: ${m.remitenteUsuario ?? m.remitenteNombre}` : 'Cliente'}</p>
             <p className="whitespace-pre-wrap break-words">{m.texto}</p>
             <time className="mt-2 block text-xs opacity-70">{m.createdAt.toLocaleString('es-CO')}</time>
-            <span className="mt-1 block text-xs opacity-70">{enviadoPorAdministracion ? (m.leido ? 'Leído por el cliente · Equipo de administración' : 'Enviado · Equipo de administración') : 'Recibido del cliente'}</span>
+            <span className="mt-1 block text-xs opacity-70">{enviadoPorAdministracion ? (m.leido ? 'Leído por el cliente' : 'Enviado') : 'Recibido del cliente'}</span>
           </article>
         })}
       </div><MensajeForm clienteId={id}/></Panel>

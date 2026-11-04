@@ -1,13 +1,16 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ilike, or } from 'drizzle-orm'
 import { hashPassword } from 'better-auth/crypto'
+import { randomInt } from 'node:crypto'
+import { z } from 'zod'
 import { db } from '@/lib/db'
 import { account, session, user } from '@/lib/db/schema'
 import { registrarActividad } from '@/lib/actividad'
 import { obtenerUsuarioActual } from '@/lib/session'
-import { contrasenaSchema, usuarioSchema, type EstadoFormulario, PoliticaContrasena } from '@/lib/validacion'
+import { usuarioSchema, type EstadoFormulario } from '@/lib/validacion'
+import { enviarClaveTemporalAdministrador } from '@/lib/smtp'
 
 /** HU-06: root crea un administrador con usuario y contraseña inicial. */
 export async function crearAdministrador(
@@ -19,43 +22,68 @@ export async function crearAdministrador(
     return { mensaje: 'No tienes permiso para realizar esta acción.' }
   }
 
-  const usuarioCrudo = String(formData.get('usuario') ?? '')
-  const contrasena = String(formData.get('contrasena') ?? '')
-  const valores = { usuario: usuarioCrudo }
-
-  const errores: Record<string, string> = {}
-  const u = usuarioSchema.safeParse(usuarioCrudo)
-  if (!u.success) errores.usuario = u.error.issues[0].message
-  const c = contrasenaSchema.safeParse(contrasena)
-  if (!c.success) errores.contrasena = c.error.issues[0].message
-  if (!u.success || !c.success) return { errores, valores }
-
-  const usuario = u.data
-  if (PoliticaContrasena.validarIdentificadores(c.data, [usuario])) {
-    return { errores: { contrasena: 'La contraseña no puede ser igual al nombre de usuario.' }, valores }
+  const valores = { usuario: String(formData.get('usuario') ?? ''), email: String(formData.get('email') ?? '') }
+  const schema = z.object({
+    usuario: usuarioSchema,
+    email: z.string().trim().toLowerCase().max(254).email('Ingresa un correo electrónico válido.'),
+  })
+  const parsed = schema.safeParse(Object.fromEntries(formData))
+  if (!parsed.success) {
+    const errores: Record<string, string> = {}
+    for (const issue of parsed.error.issues) {
+      const field = String(issue.path[0] ?? 'general')
+      errores[field] ??= issue.message
+    }
+    return { errores, valores, mensaje: 'Revisa los datos del administrador.' }
   }
+
+  const { usuario, email } = parsed.data
   const normalizado = usuario.toLowerCase()
   const [existente] = await db
-    .select({ id: user.id })
+    .select({ id: user.id, username: user.username, email: user.email })
     .from(user)
-    .where(eq(user.username, normalizado))
+    .where(or(eq(user.username, normalizado), ilike(user.email, email)))
     .limit(1)
   if (existente) {
-    return { errores: { usuario: 'Este nombre de usuario ya existe.' }, valores }
+    return {
+      errores: {
+        ...(existente.username?.toLowerCase() === normalizado ? { usuario: 'El nombre de usuario ya está en uso.' } : {}),
+        ...(existente.email.toLowerCase() === email ? { email: 'El correo ya está registrado.' } : {}),
+      },
+      valores,
+      mensaje: 'Algunos datos ya están registrados.',
+    }
   }
 
+  const mayusculas = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+  const minusculas = 'abcdefghijkmnopqrstuvwxyz'
+  const digitos = '23456789'
+  const alfanumericos = mayusculas + minusculas + digitos
+  const caracteres = [
+    mayusculas[randomInt(mayusculas.length)],
+    minusculas[randomInt(minusculas.length)],
+    digitos[randomInt(digitos.length)],
+    ...Array.from({ length: 13 }, () => alfanumericos[randomInt(alfanumericos.length)]),
+  ]
+  for (let i = caracteres.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[caracteres[i], caracteres[j]] = [caracteres[j], caracteres[i]]
+  }
+  const claveTemporal = caracteres.join('')
   const userId = crypto.randomUUID()
-  const hash = await hashPassword(c.data)
+  const hash = await hashPassword(claveTemporal)
   try {
     await db.transaction(async (tx) => {
       await tx.insert(user).values({
         id: userId,
         name: usuario,
-        // Placeholder until the administrator completes registration (HU-07).
-        email: `${normalizado}@admin.colombianairways.local`,
+        email,
+        emailVerified: true,
         username: normalizado,
         displayUsername: usuario,
         role: 'administrador',
+        active: true,
+        mustChangePassword: true,
       })
       await tx.insert(account).values({
         id: crypto.randomUUID(),
@@ -67,12 +95,24 @@ export async function crearAdministrador(
     })
   } catch (error) {
     console.error('Error creando administrador', error)
-    return { valores, mensaje: 'No se pudo crear el administrador. Intenta nuevamente.' }
+    return { valores, mensaje: 'No se pudo crear la cuenta. Verifica que el usuario y el correo no estén registrados.' }
   }
 
-  await registrarActividad(sesion.id, 'CREAR_ADMINISTRADOR', `Administrador ${usuario}`)
+  try {
+    await enviarClaveTemporalAdministrador(email, usuario, claveTemporal)
+  } catch (error) {
+    console.error('Error enviando la clave temporal al administrador', error)
+    await db.transaction(async (tx) => { await tx.delete(user).where(eq(user.id, userId)) })
+    return { valores, mensaje: 'No se pudo enviar la clave temporal. Revisa el correo y vuelve a intentarlo.' }
+  }
+
+  try {
+    await registrarActividad(sesion.id, 'CREAR_ADMINISTRADOR', `Administrador ${usuario}`)
+  } catch (error) {
+    console.error('No se pudo registrar la creación del administrador', error)
+  }
   revalidatePath('/root')
-  return { ok: true, mensaje: `Administrador "${usuario}" creado correctamente.` }
+  return { ok: true, mensaje: `Administrador "${usuario}" creado. Enviamos la clave temporal a su correo.` }
 }
 
 export async function cambiarEstadoAdministrador(formData: FormData) {

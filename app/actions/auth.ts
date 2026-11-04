@@ -205,20 +205,15 @@ export async function cancelarRegistro(formData: FormData) {
 
 /** HU-02: inicio de sesión con usuario (o Id para root) y contraseña, con bloqueo tras intentos fallidos. */
 export async function iniciarSesion(
-  _prev: EstadoFormulario,
   formData: FormData,
-): Promise<EstadoFormulario> {
+): Promise<{ success: boolean; message?: string; redirectTo?: string }> {
   const usuario = String(formData.get('usuario') ?? '').trim()
   const contrasena = String(formData.get('contrasena') ?? '')
-  const valores = { usuario }
 
   if (!usuario || !contrasena) {
     return {
-      valores,
-      errores: {
-        ...(usuario ? {} : { usuario: 'Ingresa tu usuario.' }),
-        ...(contrasena ? {} : { contrasena: 'Ingresa tu contraseña.' }),
-      },
+      success: false,
+      message: !usuario ? 'Ingresa tu usuario.' : 'Ingresa tu contraseña.',
     }
   }
 
@@ -235,10 +230,15 @@ export async function iniciarSesion(
     .limit(1)
 
   if (intento?.bloqueadoHasta && intento.bloqueadoHasta > new Date()) {
-    const minutos = Math.ceil((intento.bloqueadoHasta.getTime() - Date.now()) / 60000)
+    const segundosRestantes = Math.max(1, Math.ceil((intento.bloqueadoHasta.getTime() - Date.now()) / 1000))
+    const minutosRestantes = Math.floor(segundosRestantes / 60)
+    const segundosExtra = segundosRestantes % 60
+    const tiempoRestante = minutosRestantes > 0
+      ? `${minutosRestantes} min ${segundosExtra} s`
+      : `${segundosExtra} s`
     return {
-      valores,
-      mensaje: `Cuenta bloqueada temporalmente por intentos fallidos. Intenta de nuevo en ${minutos} minuto${minutos === 1 ? '' : 's'}.`,
+      success: false,
+      message: `Cuenta bloqueada temporalmente por demasiados intentos fallidos. Podrás intentar de nuevo en ${tiempoRestante}.`,
     }
   }
 
@@ -302,14 +302,14 @@ export async function iniciarSesion(
     if (bloquear) {
       await registrarActividad(null, 'BLOQUEO_LOGIN', `Identificador ${identificador}`)
       return {
-        valores,
-        mensaje: `Demasiados intentos fallidos. La cuenta se bloqueó por ${minutosBloqueo} minutos.`,
+        success: false,
+        message: `Demasiados intentos fallidos. La cuenta se bloqueó por ${minutosBloqueo} minutos.`,
       }
     }
     const restantes = maxIntentos - intentos
     return {
-      valores,
-      mensaje: `Usuario o contraseña incorrectos. Te quedan ${restantes} intento${restantes === 1 ? '' : 's'}.`,
+      success: false,
+      message: `Usuario o contraseña incorrectos. Te quedan ${restantes} intento${restantes === 1 ? '' : 's'}.`,
     }
   }
 
@@ -323,17 +323,18 @@ export async function iniciarSesion(
     .limit(1)
 
   if (datos?.role === 'root') {
-    redirect(datos.mustChangePassword ? '/root/cambiar-contrasena' : '/root')
+    return { success: true, redirectTo: datos.mustChangePassword ? '/root/cambiar-contrasena' : '/root' }
   }
   if (datos?.role === 'administrador') {
+    if (datos.mustChangePassword) return { success: true, redirectTo: '/perfil?cambiar-contrasena=1' }
     const [p] = await db
       .select({ completo: perfil.registroCompleto })
       .from(perfil)
       .where(eq(perfil.userId, userId))
       .limit(1)
-    redirect(p?.completo ? '/admin/mensajes' : '/perfil?completar=1')
+    return { success: true, redirectTo: p?.completo ? '/admin/mensajes' : '/perfil?completar=1' }
   }
-  redirect('/')
+  return { success: true, redirectTo: '/' }
 }
 
 export async function recuperarContrasenaPorFechaNacimiento(
