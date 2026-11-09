@@ -8,6 +8,7 @@ import {
   pgTable,
   serial,
   text,
+  time,
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
@@ -138,3 +139,77 @@ export const mensaje = pgTable('mensaje', {
   index('mensaje_remitente_id_idx').on(table.remitenteId),
   index('mensaje_destinatario_id_idx').on(table.destinatarioId),
 ])
+
+// Columnas verificadas contra information_schema de Supabase.
+export const ciudad = pgTable('ciudad', {
+  idCiudad: serial('id').primaryKey(),
+  nombre: text('nombre').notNull().unique(),
+  pais: text('pais').notNull().default('Colombia'),
+  zonaHoraria: text('zona_horaria_iana').notNull().default('America/Bogota'),
+  esCapitalNacional: boolean('es_capital_nacional').notNull().default(false),
+  esOrigenInternacional: boolean('es_origen_internacional').notNull().default(false),
+  esDestinoInternacional: boolean('es_destino_internacional').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const sesionVisitante = pgTable('sesion_visitante', {
+  idSesion: text('id').primaryKey(),
+  token: text('token').notNull().unique(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const vuelo = pgTable('vuelo', {
+  idVuelo: serial('id').primaryKey(),
+  codigoVuelo: text('codigo_vuelo').notNull().unique(),
+  idCiudadOrigen: integer('origen_id').notNull().references(() => ciudad.idCiudad),
+  idCiudadDestino: integer('destino_id').notNull().references(() => ciudad.idCiudad),
+  fechaSalida: date('fecha_salida', { mode: 'string' }).notNull(),
+  horaSalida: time('hora_salida').notNull(),
+  fechaLlegada: date('fecha_llegada', { mode: 'string' }).notNull(),
+  horaLlegada: time('hora_llegada').notNull(),
+  duracionMinutos: integer('tiempo_vuelo_minutos').notNull(),
+  costoPorPersona: numeric('costo_persona').notNull(),
+  tipo: text('tipo_vuelo').notNull(),
+  capacidadPrimera: integer('capacidad_primera').notNull().default(25),
+  capacidadEconomica: integer('capacidad_economica').notNull().default(125),
+  estado: text('estado').notNull().default('PROGRAMADO'),
+  imagen: text('imagen_url'),
+  archivadoEn: timestamp('fecha_archivo'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const promocion = pgTable('promocion', {
+  idPromocion: serial('id').primaryKey(),
+  idVuelo: integer('vuelo_id').notNull().references(() => vuelo.idVuelo, { onDelete: 'cascade' }),
+  valorPromocional: numeric('valor_promocional').notNull(),
+  cuposCubiertos: integer('cupos_cubiertos').notNull(),
+  cuposDisponibles: integer('cupos_disponibles').notNull(),
+  fechaExpiracion: timestamp('fecha_expiracion').notNull(),
+  activa: boolean('activa').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const noticia = pgTable('noticia', {
+  idNoticia: serial('id').primaryKey(),
+  titulo: text('titulo').notNull(),
+  contenido: text('contenido').notNull(),
+  tipo: text('tipo').notNull(),
+  idVuelo: integer('vuelo_id').references(() => vuelo.idVuelo, { onDelete: 'set null' }),
+  idPromocion: integer('promocion_id').references(() => promocion.idPromocion, { onDelete: 'set null' }),
+  activa: boolean('activa').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const busquedaRegistrada = pgTable('busqueda_registrada', {
+  idBusqueda: serial('id').primaryKey(),
+  idSesion: text('sesion_visitante_id').references(() => sesionVisitante.idSesion, { onDelete: 'set null' }),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  idCiudadOrigen: integer('origen_id').references(() => ciudad.idCiudad, { onDelete: 'set null' }),
+  idCiudadDestino: integer('destino_id').references(() => ciudad.idCiudad, { onDelete: 'set null' }),
+  fechaSalida: date('fecha_salida', { mode: 'string' }),
+  costoMaximo: numeric('costo_maximo'),
+  tipoVuelo: text('tipo_vuelo'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})

@@ -187,3 +187,15 @@ export async function enviarClaveTemporalAdministrador(email: string, usuario: s
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;color:#1b1d22"><div style="max-width:560px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#6f0303;color:#fff;padding:24px 32px;font-size:20px;font-weight:bold">Colombian Airways</div><div style="padding:32px"><p>Hola ${usuarioHtml},</p><p>Se creó tu cuenta de administrador. Inicia sesión con tu usuario y esta clave temporal:</p><p style="font-size:22px;font-weight:bold;color:#6f0303;margin:24px 0">${claveHtml}</p><p>Por seguridad, el sistema te solicitará cambiarla antes de acceder a los módulos.</p></div></div></body></html>`
   await enviarCorreo(email, 'Clave temporal de tu cuenta administradora', `Hola ${usuario}, tu clave temporal es ${clave}. El sistema te pedirá cambiarla al iniciar sesión.`, html)
 }
+
+export async function enviarAvisoVueloCancelado(email: string, codigoVuelo: string, origen: string, destino: string, fechaHora: string) {
+  const codigoHtml = escaparHtml(codigoVuelo)
+  const origenHtml = escaparHtml(origen)
+  const destinoHtml = escaparHtml(destino)
+  const fechaHtml = escaparHtml(fechaHora)
+  const asunto = `Aviso de cancelación del vuelo ${codigoVuelo}`
+  const texto = `El vuelo ${codigoVuelo} de ${origen} a ${destino}, programado para ${fechaHora}, fue cancelado. Inicia sesión para elegir el reintegro o la reubicación de tu tiquete.`
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;color:#1b1d22"><div style="max-width:560px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#6f0303;color:#fff;padding:24px 32px;font-size:20px;font-weight:bold">Colombian Airways</div><div style="padding:32px"><h1 style="font-size:22px">Vuelo cancelado</h1><p>El vuelo <strong>${codigoHtml}</strong> (${origenHtml} – ${destinoHtml}), programado para ${fechaHtml}, fue cancelado.</p><p>Inicia sesión para elegir el reintegro o la reubicación de tu tiquete.</p></div></div></body></html>`
+  await enviarCorreo(email, asunto, texto, html)
+  return { asunto }
+}

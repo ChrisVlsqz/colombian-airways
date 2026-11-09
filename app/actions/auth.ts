@@ -27,6 +27,7 @@ import {
   PoliticaContrasena,
 } from '@/lib/validacion'
 import { crearOtp, eliminarOtp, enviarOtp, nuevoRetoOtp, verificarOtp } from '@/lib/otp'
+import { tieneIntencionReserva, vincularSesionVisitante } from '@/lib/visitor-session'
 
 export async function buscarDuplicados(datos: {
   email: string
@@ -167,7 +168,9 @@ export async function verificarRegistroOtp(_prev: EstadoFormulario, formData: Fo
   })
   if (!updated) return { mensaje: 'Esta cuenta ya fue activada o cancelada. Inicia sesión o regístrate de nuevo.' }
   await registrarActividad(updated.id, 'REGISTRO_CLIENTE')
-  return { ok: true, mensaje: 'Correo verificado. Ya puedes iniciar sesión.' }
+  try { await vincularSesionVisitante(updated.id) } catch (error) { console.error('No se pudo vincular la sesión visitante tras registro', error) }
+  const intencionPendiente = await tieneIntencionReserva()
+  return { ok: true, mensaje: 'Correo verificado. Ya puedes iniciar sesión.', ...(intencionPendiente ? { valores: { intencionReserva: '1' } } : {}) }
 }
 
 export async function reenviarOtpRegistro(_prev: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
@@ -315,6 +318,7 @@ export async function iniciarSesion(
 
   await db.delete(intentoLogin).where(eq(intentoLogin.identificador, identificador))
   await registrarActividad(userId, 'INICIO_SESION')
+  try { await vincularSesionVisitante(userId) } catch (error) { console.error('No se pudo vincular la sesión visitante', error) }
 
   const [datos] = await db
     .select({ role: user.role, mustChangePassword: user.mustChangePassword })
@@ -334,6 +338,7 @@ export async function iniciarSesion(
       .limit(1)
     return { success: true, redirectTo: p?.completo ? '/admin/mensajes' : '/perfil?completar=1' }
   }
+  if (await tieneIntencionReserva()) return { success: true, redirectTo: '/reservar' }
   return { success: true, redirectTo: '/' }
 }
 

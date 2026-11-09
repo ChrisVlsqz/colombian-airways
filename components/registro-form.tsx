@@ -17,7 +17,7 @@ export function RegistroForm() {
   const e = estado.errores ?? {}
   const challenge = estado.valores?.otpChallenge ?? estadoOtp.valores?.otpChallenge ?? estadoReenvio.valores?.otpChallenge
 
-  if (estadoOtp.ok) return <div className="flex flex-col gap-4"><AlertaFormulario tipo="exito">{estadoOtp.mensaje}</AlertaFormulario><a className="text-sm font-medium text-primary underline" href="/iniciar-sesion">Iniciar sesión</a></div>
+  if (estadoOtp.ok) return <div className="flex flex-col gap-4"><AlertaFormulario tipo="exito">{estadoOtp.mensaje}</AlertaFormulario><a className="text-sm font-medium text-primary underline" href={estadoOtp.valores?.intencionReserva === '1' ? '/iniciar-sesion?continuar=1' : '/iniciar-sesion'}>Iniciar sesión</a></div>
   if (challenge) return <div className="flex flex-col gap-4">
     <AlertaFormulario tipo={estadoReenvio.ok ? 'exito' : 'error'}>{estadoReenvio.mensaje ?? estado.mensaje ?? 'Ingresa el código que enviamos a tu correo.'}</AlertaFormulario>
     <form action={accionOtp} className="flex flex-col gap-4">

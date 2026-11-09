@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { buttonVariants } from '@/components/ui/button'
 import { LogoutButton } from '@/components/logout-button'
 import { UserAvatar } from '@/components/user-avatar'
+import { TimeFormatToggle } from '@/components/time-format-toggle'
 import type { UsuarioSesion } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -12,6 +13,7 @@ function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
   if (!usuario?.rol || !Object.hasOwn(ETIQUETA_ROL, usuario.rol)) {
     return [
       { href: '/', etiqueta: 'Inicio' },
+      { href: '/vuelos', etiqueta: 'Vuelos' },
       { href: '/noticias', etiqueta: 'Noticias' },
     ]
   }
@@ -20,6 +22,9 @@ function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
   }
   if (usuario?.rol === 'administrador') {
     return [
+      { href: '/admin/vuelos', etiqueta: 'Vuelos' },
+      { href: '/admin/vuelos/realizados', etiqueta: 'Realizados' },
+      { href: '/admin/noticias', etiqueta: 'Noticias admin' },
       { href: '/admin/mensajes', etiqueta: 'Mensajes' },
       { href: '/noticias', etiqueta: 'Noticias' },
       { href: '/perfil', etiqueta: 'Mi perfil' },
@@ -27,6 +32,7 @@ function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
   }
   return [
     { href: '/', etiqueta: 'Inicio' },
+    { href: '/vuelos', etiqueta: 'Vuelos' },
     { href: '/noticias', etiqueta: 'Noticias' },
     { href: '/mensajes', etiqueta: 'Mensajes' },
     { href: '/perfil', etiqueta: 'Mi perfil' },
@@ -67,6 +73,7 @@ export function SiteHeader({ usuario }: { usuario: UsuarioSesion | null }) {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          <TimeFormatToggle />
           {usuario?.rol && Object.hasOwn(ETIQUETA_ROL, usuario.rol) ? (
             <>
               {usuario?.rol !== 'root' && <Link href="/perfil" aria-label="Mi perfil" className="hidden items-center gap-2 sm:flex rounded-md hover:opacity-85">

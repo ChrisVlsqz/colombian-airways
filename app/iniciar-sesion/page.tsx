@@ -11,10 +11,10 @@ export const metadata: Metadata = { title: 'Iniciar sesión' }
 export default async function IniciarSesionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ registro?: string; updated?: string }>
+  searchParams: Promise<{ registro?: string; updated?: string; continuar?: string }>
 }) {
   if (await obtenerUsuarioActual()) redirect('/')
-  const { registro, updated } = await searchParams
+  const { registro, updated, continuar } = await searchParams
   return (
     <PageShell
       ancho="max-w-md"
@@ -30,6 +30,7 @@ export default async function IniciarSesionPage({
     >
       <div className="flex flex-col gap-4">
         {registro === 'ok' && <AlertaFormulario tipo="exito">Tu cuenta se creó correctamente. Ya puedes iniciar sesión.</AlertaFormulario>}
+        {continuar === '1' && <AlertaFormulario tipo="error">Debes iniciar sesión o registrarte para completar tu reserva. Conservamos el vuelo que seleccionaste.</AlertaFormulario>}
         <Panel>
           <LoginForm contraseñaActualizada={updated === 'true'} />
         </Panel>
