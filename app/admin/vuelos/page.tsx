@@ -28,9 +28,9 @@ export default async function AdministrarVuelosPage() {
         <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{f.codigoVuelo}</span><span className="rounded-full bg-accent px-2.5 py-1 text-xs">{f.tipo}</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs text-emerald-800">Programado</span></div>
         <p className="text-sm">{origen} → {destino} · duración {f.duracionMinutos} min</p>
         <FlightTimeZones salidaFecha={f.fechaSalida} salidaHora={f.horaSalida} llegadaFecha={f.fechaLlegada} llegadaHora={f.horaLlegada} duracionMinutos={f.duracionMinutos} zonaOrigen={zonaOrigen} zonaDestino={zonaDestino} />
-        <p className="text-sm">COP {Number(f.costoPorPersona).toLocaleString('es-CO')} · capacidad primera {f.capacidadPrimera} · capacidad económica {f.capacidadEconomica}</p>
+        <p className="text-sm">Económica COP {Number(f.costoEconomica).toLocaleString('es-CO')} · Primera COP {Number(f.costoPrimera).toLocaleString('es-CO')} · capacidad primera {f.capacidadPrimera} · capacidad económica {f.capacidadEconomica}</p>
         {f.imagen && <img src={f.imagen} alt={`Imagen del vuelo ${f.codigoVuelo}`} className="mt-3 h-32 max-w-sm rounded-lg object-cover" />}
-        <PromocionForm idVuelo={f.idVuelo} precioBase={String(f.costoPorPersona)} clases={clases} maxVigencia={maxVigencia} />
+        <PromocionForm idVuelo={f.idVuelo} preciosBase={{ CLASE_ECONOMICA: String(f.costoEconomica), PRIMERA_CLASE: String(f.costoPrimera) }} clases={clases} maxVigencia={maxVigencia} />
       </div>
       <div className="flex flex-col gap-2 lg:min-w-40">
         <Link className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))} href={`/admin/vuelos/${f.idVuelo}`}>Editar</Link>

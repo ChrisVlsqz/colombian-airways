@@ -10,6 +10,7 @@ import { iniciarSesion } from '@/app/actions/auth'
 export function LoginForm({ contraseñaActualizada = false }: { contraseñaActualizada?: boolean }) {
   const [isLoading, setIsLoading] = useState(false)
   const [usuario, setUsuario] = useState('')
+  const [alerta, setAlerta] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
@@ -26,11 +27,13 @@ export function LoginForm({ contraseñaActualizada = false }: { contraseñaActua
     try {
       const result = await iniciarSesion(formData)
       if (!result?.success) {
+        setAlerta(result?.inactive ? result.message || '' : '')
         toast.error(result?.message || 'No fue posible iniciar sesión.')
         const passwordInput = formRef.current?.elements.namedItem('contrasena')
         if (passwordInput instanceof HTMLInputElement) passwordInput.value = ''
         return
       }
+      setAlerta('')
       // Better Auth issues the new session cookie on successful sign-in, replacing
       // the cookie for any account previously signed in in this browser.
       window.location.assign(result.redirectTo || '/')
@@ -60,6 +63,7 @@ export function LoginForm({ contraseñaActualizada = false }: { contraseñaActua
         autoComplete="current-password"
         required
       />
+      {alerta && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm font-medium text-destructive">{alerta}</p>}
       <Button type="submit" size="lg" disabled={isLoading} className="h-11 text-base">
         {isLoading ? 'Ingresando…' : 'Ingresar'}
       </Button>

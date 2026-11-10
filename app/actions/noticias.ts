@@ -4,7 +4,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { db } from '@/lib/db'
-import { noticia } from '@/lib/db/schema'
+import { noticia, vuelo } from '@/lib/db/schema'
 import { registrarActividad } from '@/lib/actividad'
 import { obtenerUsuarioActual } from '@/lib/session'
 
@@ -46,9 +46,9 @@ export async function cambiarEstadoNoticia(id: number, activa: boolean): Promise
     const admin = await administrador()
     if (!Number.isSafeInteger(id) || id <= 0 || typeof activa !== 'boolean') return { success: false, message: 'La noticia seleccionada no es válida.' }
     const [updated] = await db.update(noticia).set({ activa })
-      .where(and(eq(noticia.idNoticia, id), eq(noticia.tipo, 'GENERAL'))).returning({ id: noticia.idNoticia, titulo: noticia.titulo })
-    if (!updated) return { success: false, message: 'No encontramos esa noticia manual.' }
-    await registrarActividad(admin.id, activa ? 'NOTICIA_GENERAL_ACTIVADA' : 'NOTICIA_GENERAL_DESACTIVADA', updated.titulo)
+      .where(eq(noticia.idNoticia, id)).returning({ id: noticia.idNoticia, titulo: noticia.titulo, tipo: noticia.tipo })
+    if (!updated) return { success: false, message: 'No encontramos esa noticia.' }
+    await registrarActividad(admin.id, activa ? 'NOTICIA_ACTIVADA' : 'NOTICIA_DESACTIVADA', `${updated.tipo}: ${updated.titulo}`)
     revalidatePath('/noticias'); revalidatePath('/noticias/promociones'); revalidatePath('/admin/noticias')
     return { success: true, message: activa ? 'La noticia está publicada.' : 'La noticia se desactivó.' }
   } catch (error) {
@@ -59,5 +59,7 @@ export async function cambiarEstadoNoticia(id: number, activa: boolean): Promise
 
 export async function listarNoticiasAdmin() {
   await administrador()
-  return db.select().from(noticia).orderBy(desc(noticia.createdAt)).limit(500)
+  return db.select({ noticia, fechaVuelo: vuelo.fechaSalida, horaVuelo: vuelo.horaSalida, codigoVuelo: vuelo.codigoVuelo })
+    .from(noticia).leftJoin(vuelo, eq(vuelo.idVuelo, noticia.idVuelo))
+    .where(eq(noticia.activa, true)).orderBy(desc(noticia.createdAt)).limit(500)
 }

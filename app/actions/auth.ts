@@ -209,7 +209,7 @@ export async function cancelarRegistro(formData: FormData) {
 /** HU-02: inicio de sesión con usuario (o Id para root) y contraseña, con bloqueo tras intentos fallidos. */
 export async function iniciarSesion(
   formData: FormData,
-): Promise<{ success: boolean; message?: string; redirectTo?: string }> {
+): Promise<{ success: boolean; message?: string; redirectTo?: string; inactive?: boolean }> {
   const usuario = String(formData.get('usuario') ?? '').trim()
   const contrasena = String(formData.get('contrasena') ?? '')
 
@@ -243,6 +243,10 @@ export async function iniciarSesion(
       success: false,
       message: `Cuenta bloqueada temporalmente por demasiados intentos fallidos. Podrás intentar de nuevo en ${tiempoRestante}.`,
     }
+  }
+
+  if (cuentaObjetivo && !cuentaObjetivo.active) {
+    return { success: false, inactive: true, message: 'Tu cuenta de administrador ha sido desactivada por la administración Root. Ponte en contacto con el soporte técnico.' }
   }
 
   let userId: string | null = null

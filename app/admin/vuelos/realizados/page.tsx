@@ -20,7 +20,7 @@ export default async function VuelosRealizadosPage({ searchParams }: { searchPar
     <div className="space-y-3">{vuelos.length ? vuelos.map(({ vuelo: f, origen, destino, zonaOrigen, zonaDestino }) => <Panel key={f.idVuelo}>
       <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{f.codigoVuelo}</h2><span className="rounded-full bg-muted px-2.5 py-1 text-xs">{f.tipo}</span><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs text-emerald-800">Realizado</span></div>
       <p className="mt-2 text-sm">{origen} → {destino}</p><FlightTimeZones salidaFecha={f.fechaSalida} salidaHora={f.horaSalida} llegadaFecha={f.fechaLlegada} llegadaHora={f.horaLlegada} duracionMinutos={f.duracionMinutos} zonaOrigen={zonaOrigen} zonaDestino={zonaDestino} />
-      <p className="mt-1 text-sm text-muted-foreground">Duración {f.duracionMinutos} min · COP {Number(f.costoPorPersona).toLocaleString('es-CO')} · archivado {f.archivadoEn?.toLocaleString('es-CO') ?? '—'}</p>
+      <p className="mt-1 text-sm text-muted-foreground">Duración {f.duracionMinutos} min · Económica COP {Number(f.costoEconomica).toLocaleString('es-CO')} · Primera COP {Number(f.costoPrimera).toLocaleString('es-CO')} · archivado {f.archivadoEn?.toLocaleString('es-CO') ?? '—'}</p>
     </Panel>) : <Panel><p className="text-sm text-muted-foreground">{filters.codigo || filters.fecha || filters.origen || filters.destino ? 'Ningún vuelo coincide con los filtros.' : 'Todavía no hay vuelos realizados.'}</p></Panel>}</div>
   </PageShell>
 }

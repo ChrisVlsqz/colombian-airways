@@ -75,7 +75,9 @@ async function crearVueloTx(tx: Parameters<Parameters<typeof db.transaction>[0]>
     fechaLlegada: salida.fechaLlegada,
     horaLlegada: salida.horaLlegada,
     duracionMinutos: datos.duracionMinutos,
-    costoPorPersona: datos.costoPorPersona.toFixed(2),
+    costoPorPersona: datos.costoEconomica.toFixed(2),
+    costoEconomica: datos.costoEconomica.toFixed(2),
+    costoPrimera: datos.costoPrimera.toFixed(2),
     tipo: datos.tipo,
     estado: 'PROGRAMADO',
     ...capacidad,
@@ -84,7 +86,7 @@ async function crearVueloTx(tx: Parameters<Parameters<typeof db.transaction>[0]>
   if (fila.id > 999999) throw new Error('Se agotó el rango de códigos consecutivos SGTA-XXXXXX.')
   const codigo = `SGTA-${String(fila.id).padStart(6, '0')}`
   await tx.update(vuelo).set({ codigoVuelo: codigo }).where(eq(vuelo.idVuelo, fila.id))
-  const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${datos.duracionMinutos} minutos · tarifa desde COP ${datos.costoPorPersona.toLocaleString('es-CO')}.`
+  const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${datos.duracionMinutos} minutos · económica COP ${datos.costoEconomica.toLocaleString('es-CO')} · primera clase COP ${datos.costoPrimera.toLocaleString('es-CO')}.`
   await tx.insert(noticia).values({ titulo: `Nuevo vuelo ${codigo}: ${ciudades.origen.nombre} a ${ciudades.destino.nombre}`, contenido, tipo: 'VUELO', idVuelo: fila.id })
   return { id: fila.id, codigo }
 }
@@ -136,9 +138,14 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
     if (!parsed.success) return { success: false, message: errorDeValidacion(parsed.error) }
     const datos = parsed.data
     const anterior = await obtenerVueloProgramadoFuturo(id)
-    const promocionesActivas = await db.select({ valor: promocion.valorPromocional }).from(promocion)
-      .where(and(eq(promocion.idVuelo, id), eq(promocion.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
-    if (promocionesActivas.some((promo) => datos.costoPorPersona <= Number(promo.valor))) {
+    const promocionesActivas = await db.select({ valor: promocion.valorPromocional, titulo: noticia.titulo }).from(promocion)
+      .innerJoin(noticia, eq(noticia.idPromocion, promocion.idPromocion))
+      .where(and(eq(promocion.idVuelo, id), eq(promocion.activa, true), eq(noticia.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
+    if (promocionesActivas.some((promo) => {
+      const esPrimera = promo.titulo.startsWith('Promoción [CLASE=PRIMERA_CLASE]')
+      const tarifaBase = esPrimera ? datos.costoPrimera : datos.costoEconomica
+      return tarifaBase <= Number(promo.valor)
+    })) {
       throw new Error('El nuevo costo debe ser mayor que las promociones activas. Ajusta o desactiva esas promociones antes de cambiar el precio base.')
     }
     const ciudades = await obtenerCiudades(datos.idCiudadOrigen, datos.idCiudadDestino)
@@ -155,11 +162,11 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
         idCiudadOrigen: ciudades.origen.idCiudad, idCiudadDestino: ciudades.destino.idCiudad,
         fechaSalida: salida.fechaSalida, horaSalida: salida.horaSalida,
         fechaLlegada: salida.fechaLlegada, horaLlegada: salida.horaLlegada,
-        duracionMinutos: datos.duracionMinutos, costoPorPersona: datos.costoPorPersona.toFixed(2),
+        duracionMinutos: datos.duracionMinutos, costoPorPersona: datos.costoEconomica.toFixed(2), costoEconomica: datos.costoEconomica.toFixed(2), costoPrimera: datos.costoPrimera.toFixed(2),
         tipo: datos.tipo, imagen: datos.imagen || null, ...capacidades,
       }).where(and(eq(vuelo.idVuelo, id), eq(vuelo.estado, 'PROGRAMADO'))).returning({ id: vuelo.idVuelo })
       if (!updated) throw new Error('El vuelo cambió de estado. Actualiza la página e inténtalo nuevamente.')
-      const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${datos.duracionMinutos} minutos · tarifa desde COP ${datos.costoPorPersona.toLocaleString('es-CO')}.`
+      const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${datos.duracionMinutos} minutos · económica COP ${datos.costoEconomica.toLocaleString('es-CO')} · primera clase COP ${datos.costoPrimera.toLocaleString('es-CO')}.`
       await tx.update(noticia).set({ titulo: `Vuelo actualizado ${anterior.codigoVuelo}: ${ciudades.origen.nombre} a ${ciudades.destino.nombre}`, contenido })
         .where(and(eq(noticia.idVuelo, id), eq(noticia.tipo, 'VUELO')))
     })
@@ -214,7 +221,8 @@ export async function aplicarPromocion(formData: FormData): Promise<ResultadoVue
     if (!parsed.success) return { success: false, message: errorDeValidacion(parsed.error) }
     const d = parsed.data
     const actual = await obtenerVueloProgramadoFuturo(d.idVuelo)
-    if (d.valorPromocional >= Number(actual.costoPorPersona)) throw new Error('La tarifa promocional debe ser menor que la tarifa vigente.')
+    const tarifaBase = d.tipoClase === 'PRIMERA_CLASE' ? Number(actual.costoPrimera) : Number(actual.costoEconomica)
+    if (d.valorPromocional >= tarifaBase) throw new Error('La tarifa promocional debe ser menor que la tarifa vigente para esa clase.')
     const promoHasta = convertirHoraLocalAInstante(d.vigenteHasta, 'America/Bogota')
     if (promoHasta <= new Date()) throw new Error('La expiración debe ser futura.')
     const ruta = await obtenerCiudades(actual.idCiudadOrigen, actual.idCiudadDestino)

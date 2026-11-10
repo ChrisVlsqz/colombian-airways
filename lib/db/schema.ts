@@ -171,6 +171,8 @@ export const vuelo = pgTable('vuelo', {
   horaLlegada: time('hora_llegada').notNull(),
   duracionMinutos: integer('tiempo_vuelo_minutos').notNull(),
   costoPorPersona: numeric('costo_persona').notNull(),
+  costoEconomica: numeric('costo_economica').notNull(),
+  costoPrimera: numeric('costo_primera').notNull(),
   tipo: text('tipo_vuelo').notNull(),
   capacidadPrimera: integer('capacidad_primera').notNull().default(25),
   capacidadEconomica: integer('capacidad_economica').notNull().default(125),

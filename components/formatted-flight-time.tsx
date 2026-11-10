@@ -22,3 +22,20 @@ export function FormattedTimestamp({ value, timeZone = 'America/Bogota' }: { val
   const get = (key: string) => parts.find((part) => part.type === key)?.value ?? ''
   return <>{formatDateTime(`${get('year')}-${get('month')}-${get('day')}`, `${get('hour')}:${get('minute')}`, format)}</>
 }
+
+export function FormattedNewsText({ text }: { text: string }) {
+  const { format } = useTimeFormat()
+  const parts = text.split(/(\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?\b|\b\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}\b)/g)
+  return <>{parts.map((part, index) => {
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(part)) {
+      const [date, time] = part.replace('T', ' ').split(' ')
+      return <span key={index}>{formatDateTime(date, time, format)}</span>
+    }
+    if (/^\d{2}\/\d{2}\/\d{4} /.test(part)) {
+      const [date, time] = part.split(' ')
+      const [day, month, year] = date.split('/')
+      return <span key={index}>{formatDateTime(`${year}-${month}-${day}`, time, format)}</span>
+    }
+    return <span key={index}>{part}</span>
+  })}</>
+}

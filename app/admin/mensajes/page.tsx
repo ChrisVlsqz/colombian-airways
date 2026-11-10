@@ -4,6 +4,7 @@ import { MensajeForm } from '@/components/mensaje-form'
 import { requerirUsuario } from '@/lib/session'
 import { db } from '@/lib/db'
 import { mensaje, perfil, user } from '@/lib/db/schema'
+import { FormattedTimestamp } from '@/components/formatted-flight-time'
 
 export const metadata = { title: 'Bandeja de mensajes' }
 export default async function AdminMensajesPage({ searchParams }: { searchParams: Promise<{ q?: string; fecha?: string }> }) {
@@ -45,7 +46,7 @@ export default async function AdminMensajesPage({ searchParams }: { searchParams
           return <article key={m.id} className={`max-w-[85%] rounded-xl p-3 ${enviadoPorAdministracion ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted'}`}>
             <p className="mb-1 text-xs font-semibold">{enviadoPorAdministracion ? `Respondió: ${m.remitenteUsuario ?? m.remitenteNombre}` : 'Cliente'}</p>
             <p className="whitespace-pre-wrap break-words">{m.texto}</p>
-            <time className="mt-2 block text-xs opacity-70">{m.createdAt.toLocaleString('es-CO')}</time>
+            <time className="mt-2 block text-xs opacity-70"><FormattedTimestamp value={m.createdAt.toISOString()}/></time>
             <span className="mt-1 block text-xs opacity-70">{enviadoPorAdministracion ? (m.leido ? 'Leído por el cliente' : 'Enviado') : 'Recibido del cliente'}</span>
           </article>
         })}

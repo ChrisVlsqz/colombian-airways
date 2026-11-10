@@ -19,7 +19,8 @@ type VueloInicial = {
   idCiudadOrigen: number
   idCiudadDestino: number
   duracionMinutos: number
-  costoPorPersona: string
+  costoEconomica: string
+  costoPrimera: string
   imagen: string | null
 }
 
@@ -117,6 +118,9 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
   const tipoInicial = initial?.tipo === 'INTERNACIONAL' || soloInternacional ? 'INTERNACIONAL' : 'NACIONAL'
   const [tipo, setTipo] = useState(tipoInicial)
   const [regreso, setRegreso] = useState(false)
+  const [costoEconomica, setCostoEconomica] = useState(initial?.costoEconomica ?? '')
+  const [costoPrimera, setCostoPrimera] = useState(initial?.costoPrimera ?? '')
+  const [primeraManual, setPrimeraManual] = useState(Boolean(initial?.costoPrimera))
   const date = initial?.fechaSalida ?? ''
   const time = initial?.horaSalida.slice(0, 5) ?? ''
   const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : c.esOrigenInternacional)
@@ -143,7 +147,8 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
     <Campo etiqueta="Fecha de salida (hora local del origen)" name="fechaSalida" type="date" required defaultValue={date} min={new Date().toISOString().slice(0, 10)} />
     <Campo etiqueta="Hora de salida" name="horaSalida" type="time" required defaultValue={time} />
     <Campo etiqueta="Duración del vuelo (minutos)" name="duracionMinutos" type="number" min="1" max="2880" step="1" required defaultValue={initial?.duracionMinutos} />
-    <Campo etiqueta="Costo por persona (COP)" name="costoPorPersona" type="number" min="1" step="100" required defaultValue={initial?.costoPorPersona} />
+    <Campo etiqueta="Costo clase económica (COP)" name="costoEconomica" type="number" min="1" step="100" required value={costoEconomica} onChange={(event) => { const value = event.target.value; setCostoEconomica(value); if (!primeraManual && value) setCostoPrimera(String(Math.round(Number(value) * 1.5))) }} />
+    <Campo etiqueta="Costo primera clase (COP)" name="costoPrimera" type="number" min="1" step="100" required value={costoPrimera} onChange={(event) => { setCostoPrimera(event.target.value); setPrimeraManual(true) }} ayuda={!initial && !primeraManual ? 'Sugerido: 50% adicional sobre económica. Puedes editarlo.' : undefined} />
     <ImagenVuelo inicial={initial?.imagen ?? null} />
     {!initial && tipo === 'INTERNACIONAL' && <div className="md:col-span-2 rounded-lg border p-4">
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="programarRegreso" checked={regreso} onChange={(e) => setRegreso(e.target.checked)} />Programar también el regreso con la ruta invertida</label>
@@ -165,15 +170,16 @@ export function ProgramarVueloForm({ ciudades, initial }: { ciudades: CiudadRuta
   </form>
 }
 
-export function PromocionForm({ idVuelo, precioBase, clases, maxVigencia }: { idVuelo: number; precioBase: string; clases: { valor: string; nombre: string; disponibles: number }[]; maxVigencia: string }) {
+export function PromocionForm({ idVuelo, preciosBase, clases, maxVigencia }: { idVuelo: number; preciosBase: { CLASE_ECONOMICA: string; PRIMERA_CLASE: string }; clases: { valor: string; nombre: string; disponibles: number }[]; maxVigencia: string }) {
   const { formRef, handleSubmit, resultado, pendiente } = useEnvioVuelo(aplicarPromocion)
+  const [clase, setClase] = useState<'PRIMERA_CLASE' | 'CLASE_ECONOMICA'>((clases[0]?.valor as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA') ?? 'CLASE_ECONOMICA')
   return <form ref={formRef} onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 rounded-lg border p-4" noValidate>
     <h3 className="font-semibold">Aplicar promoción</h3>
     <input type="hidden" name="idVuelo" value={idVuelo} />
     <label className="flex flex-col gap-1 text-sm">Clase
-      <select name="tipoClase" required className="h-10 rounded-md border bg-background px-3">{clases.map((c) => <option key={c.valor} value={c.valor}>{c.nombre} · {c.disponibles} disponibles</option>)}</select>
+      <select name="tipoClase" required value={clase} onChange={(event) => setClase(event.target.value as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA')} className="h-10 rounded-md border bg-background px-3">{clases.map((c) => <option key={c.valor} value={c.valor}>{c.nombre} · {c.disponibles} disponibles</option>)}</select>
     </label>
-    <Campo etiqueta="Tarifa promocional (COP)" name="valorPromocional" type="number" min="1" max={Number(precioBase) - 1} step="100" required />
+    <Campo etiqueta="Tarifa promocional (COP)" name="valorPromocional" type="number" min="1" max={Number(preciosBase[clase === 'PRIMERA_CLASE' ? 'PRIMERA_CLASE' : 'CLASE_ECONOMICA']) - 1} step="100" required />
     <Campo etiqueta="Número de cupos" name="cuposCubiertos" type="number" min="1" step="1" required />
     <Campo etiqueta="Vigente hasta (hora de Bogotá)" name="vigenteHasta" type="datetime-local" max={maxVigencia} required />
     {resultado && <AlertaFormulario tipo={resultado.success ? 'exito' : 'error'}>{resultado.message}</AlertaFormulario>}

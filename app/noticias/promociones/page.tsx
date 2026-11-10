@@ -35,7 +35,7 @@ export default async function PromocionesPage() {
           const match = /^Promoción \[CLASE=(PRIMERA_CLASE|CLASE_ECONOMICA)\]/.exec(titulo)
           if (!match) return null
           const clase = match[1] as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA'
-          const base = Number(flight.costoPorPersona)
+          const base = Number(clase === 'PRIMERA_CLASE' ? flight.costoPrimera : flight.costoEconomica)
           return <Panel key={promo.idPromocion} className="space-y-3"><span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">{clase === 'PRIMERA_CLASE' ? 'Primera clase' : 'Clase económica'}</span><h2 className="font-heading text-xl font-semibold">{origen} → {nombreDestino} · {flight.codigoVuelo}</h2><FlightTimeZones salidaFecha={flight.fechaSalida} salidaHora={flight.horaSalida} llegadaFecha={flight.fechaLlegada} llegadaHora={flight.horaLlegada} duracionMinutos={flight.duracionMinutos} zonaOrigen={zonaOrigen} zonaDestino={zonaDestino}/><p className="text-sm">Precio normal <span className="line-through text-muted-foreground">COP {base.toLocaleString('es-CO')}</span></p><p className="text-2xl font-bold text-emerald-700">COP {Number(promo.valorPromocional).toLocaleString('es-CO')}</p><p className="text-sm">{promo.cuposDisponibles} cupos · vence <FormattedTimestamp value={promo.fechaExpiracion.toISOString()}/></p><ReservationIntentButton vueloId={flight.idVuelo} clase={clase} promocionId={promo.idPromocion}/></Panel>
         }) : <Panel className="md:col-span-2"><p>No hay promociones vigentes en este momento. Consulta los vuelos programados.</p><Link className="mt-2 inline-block text-primary underline" href="/vuelos">Buscar vuelos</Link></Panel>}</div></>}
   </PageShell>

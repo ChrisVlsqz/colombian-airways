@@ -1,6 +1,6 @@
 'use server'
 
-import { and, asc, eq, gt, gte, ilike, inArray, lte } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, ilike, inArray, lte, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { db } from '@/lib/db'
@@ -36,7 +36,7 @@ function normalizarBusqueda(formData: FormData) {
 
 export type VueloEncontrado = {
   id: number; codigo: string; tipo: string; origenId: number; destinoId: number; origen: string; destino: string
-  fechaSalida: string; horaSalida: string; fechaLlegada: string; horaLlegada: string; duracion: number; costo: string
+  fechaSalida: string; horaSalida: string; fechaLlegada: string; horaLlegada: string; duracion: number; costo: string; costoEconomica: string; costoPrimera: string
   capacidadPrimera: number; capacidadEconomica: number; imagen: string | null; zonaOrigen: string; zonaDestino: string
   promociones: { id: number; clase: 'PRIMERA_CLASE' | 'CLASE_ECONOMICA'; tarifa: string; cupos: number; expiracion: string }[]
 }
@@ -58,7 +58,7 @@ export async function buscarVuelosMulticriterio(formData: FormData): Promise<Res
     if (d.fecha) condiciones.push(eq(vuelo.fechaSalida, d.fecha))
     if (d.horaDesde) condiciones.push(gte(vuelo.horaSalida, `${d.horaDesde}:00`))
     if (d.horaHasta) condiciones.push(lte(vuelo.horaSalida, `${d.horaHasta}:59`))
-    if (d.costoMaximo) condiciones.push(lte(vuelo.costoPorPersona, d.costoMaximo.toFixed(2)))
+    if (d.costoMaximo) condiciones.push(or(lte(vuelo.costoEconomica, d.costoMaximo.toFixed(2)), lte(vuelo.costoPrimera, d.costoMaximo.toFixed(2)))!)
     if (d.tipo) condiciones.push(eq(vuelo.tipo, d.tipo))
     const destinoAlias = alias(ciudad, 'resultado_ciudad_destino')
     const rows = await db.select({ vuelo, origen: ciudad.nombre, destino: destinoAlias.nombre, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destinoAlias.zonaHoraria })
@@ -83,7 +83,7 @@ export async function buscarVuelosMulticriterio(formData: FormData): Promise<Res
     const resultado = futuros.map(({ vuelo: f, origen, destino, zonaOrigen, zonaDestino }) => ({
       id: f.idVuelo, codigo: f.codigoVuelo, tipo: f.tipo, origenId: f.idCiudadOrigen, destinoId: f.idCiudadDestino, origen, destino,
       fechaSalida: f.fechaSalida, horaSalida: f.horaSalida, fechaLlegada: f.fechaLlegada, horaLlegada: f.horaLlegada,
-      duracion: f.duracionMinutos, costo: f.costoPorPersona, capacidadPrimera: f.capacidadPrimera,
+      duracion: f.duracionMinutos, costo: f.costoPorPersona, costoEconomica: f.costoEconomica, costoPrimera: f.costoPrimera, capacidadPrimera: f.capacidadPrimera,
       capacidadEconomica: f.capacidadEconomica, imagen: f.imagen, zonaOrigen, zonaDestino,
       promociones: promociones.filter((p) => p.promo.idVuelo === f.idVuelo).flatMap((p) => {
         const match = /^Promoción \[CLASE=(PRIMERA_CLASE|CLASE_ECONOMICA)\]/.exec(p.titulo)

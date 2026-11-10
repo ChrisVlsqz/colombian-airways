@@ -27,7 +27,7 @@ export default async function ContinuarReservaPage() {
   try {
     if (convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.zoneOrigin) <= new Date()) redirect('/vuelos')
     } catch { redirect('/vuelos') }
-  let precio = Number(row.flight.costoPorPersona)
+  let precio = Number(intent.clase === 'PRIMERA_CLASE' ? row.flight.costoPrimera : row.flight.costoEconomica)
   let vigencia: Date | null = null
   if (intent.promocionId) {
     const [promo] = await db.select({ promo: promocion, title: noticia.titulo }).from(promocion)

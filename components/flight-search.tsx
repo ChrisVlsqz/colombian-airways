@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 
 function CupoOpcion({ vuelo, clase, nombre }: { vuelo: VueloEncontrado; clase: 'PRIMERA_CLASE' | 'CLASE_ECONOMICA'; nombre: string }) {
   const promo = vuelo.promociones.find((p) => p.clase === clase && p.cupos > 0)
-  const base = Number(vuelo.costo)
+  const base = Number(clase === 'PRIMERA_CLASE' ? vuelo.costoPrimera : vuelo.costoEconomica)
   const precio = promo ? Number(promo.tarifa) : base
   const descuento = promo ? Math.round((1 - precio / base) * 100) : 0
   return <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">

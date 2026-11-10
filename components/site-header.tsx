@@ -24,9 +24,8 @@ function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
     return [
       { href: '/admin/vuelos', etiqueta: 'Vuelos' },
       { href: '/admin/vuelos/realizados', etiqueta: 'Realizados' },
-      { href: '/admin/noticias', etiqueta: 'Noticias admin' },
+      { href: '/admin/noticias', etiqueta: 'Noticias' },
       { href: '/admin/mensajes', etiqueta: 'Mensajes' },
-      { href: '/noticias', etiqueta: 'Noticias' },
       { href: '/perfil', etiqueta: 'Mi perfil' },
     ]
   }
