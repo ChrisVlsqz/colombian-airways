@@ -1,8 +1,22 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Bell, MessageSquare, ShieldCheck, UserRound } from 'lucide-react'
+import {
+  ArrowRight,
+  Bell,
+  CreditCard,
+  Headphones,
+  MessageSquare,
+  Newspaper,
+  Plane,
+  ShieldCheck,
+  ShoppingCart,
+  TicketCheck,
+  UserRound,
+} from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
+import { DashboardShortcut } from '@/components/dashboard-shortcut'
+import { DashboardWelcome } from '@/components/dashboard-welcome'
 import { obtenerUsuarioActual } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -32,7 +46,74 @@ const SERVICIOS = [
 export default async function InicioPage() {
   const usuario = await obtenerUsuarioActual()
   if (usuario?.rol === 'root') redirect(usuario.debeCambiarContrasena ? '/root/cambiar-contrasena' : '/root')
-  if (usuario?.rol === 'administrador') redirect('/admin/mensajes')
+  if (usuario?.rol === 'administrador') redirect('/admin/dashboard')
+
+  if (usuario?.rol === 'cliente') {
+    const accesos = [
+      { href: '/vuelos', icono: Plane, categoria: 'Explora', titulo: 'Buscar vuelos', detalle: 'Encuentra rutas y consulta las tarifas disponibles.' },
+      { href: '/mis-compras-y-reservas', icono: TicketCheck, categoria: 'Tus viajes', titulo: 'Mis tiquetes y reservas', detalle: 'Revisa los detalles y el estado de tus viajes.' },
+      { href: '/carrito', icono: ShoppingCart, categoria: 'Continúa', titulo: 'Mi carrito', detalle: 'Retoma la compra de los vuelos que seleccionaste.' },
+      { href: '/gestion-financiera', icono: CreditCard, categoria: 'Tu cuenta', titulo: 'Gestión financiera', detalle: 'Consulta tu saldo, movimientos y tarjetas registradas.' },
+    ]
+    return (
+      <main>
+        <DashboardWelcome
+          nombre={usuario.nombre}
+          etiqueta="Tu espacio de viaje"
+          descripcion="Qué bueno tenerte a bordo. Busca tu próximo destino y administra tus viajes, reservas y pagos desde un solo lugar."
+          accionPrincipal={{ href: '/vuelos', label: 'Explorar vuelos' }}
+          accionSecundaria={{ href: '/mis-compras-y-reservas', label: 'Ver mis viajes' }}
+          resumen={
+            <aside className="rounded-2xl border border-white/20 bg-[#11151c]/70 p-5 shadow-2xl backdrop-blur-md sm:p-6" aria-label="Resumen de servicios para clientes">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-white/10 text-white">
+                <Plane className="size-5" aria-hidden="true" />
+              </span>
+              <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-white/65">Todo para tu viaje</p>
+              <h2 className="mt-1 font-heading text-xl font-semibold">Organízalo a tu ritmo</h2>
+              <ul className="mt-4 space-y-3 text-sm text-white/80">
+                <li className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-white/80" />Encuentra vuelos y tarifas</li>
+                <li className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-white/80" />Consulta tus tiquetes y reservas</li>
+                <li className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-white/80" />Administra saldo y tarjetas</li>
+              </ul>
+            </aside>
+          }
+        />
+
+        <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:py-14">
+          <section aria-labelledby="cliente-accesos">
+            <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-[0.15em] text-primary">Tu cuenta</p>
+                <h2 id="cliente-accesos" className="mt-1 font-heading text-2xl font-semibold sm:text-3xl">¿Qué quieres hacer hoy?</h2>
+              </div>
+              <p className="max-w-lg text-sm leading-relaxed text-muted-foreground">Accede rápidamente a las herramientas para planear y gestionar tu experiencia.</p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {accesos.map((acceso) => (
+                <DashboardShortcut key={acceso.href} href={acceso.href} icon={acceso.icono} categoria={acceso.categoria} titulo={acceso.titulo} descripcion={acceso.detalle} />
+              ))}
+            </div>
+          </section>
+
+          <section aria-label="Más opciones de cuenta" className="mt-8 flex flex-col gap-5 rounded-2xl border bg-secondary/60 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div className="flex items-start gap-4">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-background text-primary shadow-xs">
+                <Headphones className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-heading text-lg font-semibold">Estamos aquí para ayudarte</h2>
+                <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">Consulta las novedades de Colombian Airways o escríbenos si necesitas asistencia.</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 sm:shrink-0">
+              <Link href="/noticias" className={cn(buttonVariants({ variant: 'outline' }))}><Newspaper className="mr-2 size-4" aria-hidden="true" />Noticias</Link>
+              <Link href="/mensajes" className={cn(buttonVariants())}>Contactar soporte<ArrowRight className="ml-2 size-4" aria-hidden="true" /></Link>
+            </div>
+          </section>
+        </div>
+      </main>
+    )
+  }
 
   return (
     <main>

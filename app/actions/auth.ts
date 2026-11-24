@@ -152,7 +152,10 @@ export async function registrarCliente(
   return { ok: true, mensaje: 'Te enviamos un código de verificación por correo.', valores: { otpChallenge } }
 }
 
-const otpFormSchema = z.object({ challenge: z.string().regex(/^[a-f0-9]{64}$/), codigo: z.string().regex(/^\d{6}$/) })
+const otpFormSchema = z.object({
+  challenge: z.string().regex(/^[a-f0-9]{64}$/, 'La solicitud de verificación no es válida. Inicia nuevamente el proceso.'),
+  codigo: z.string().regex(/^\d{6}$/, 'Ingresa el código de 6 dígitos.'),
+})
 
 export async function verificarRegistroOtp(_prev: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const parsed = otpFormSchema.safeParse(Object.fromEntries(formData))
@@ -340,9 +343,8 @@ export async function iniciarSesion(
       .from(perfil)
       .where(eq(perfil.userId, userId))
       .limit(1)
-    return { success: true, redirectTo: p?.completo ? '/admin/mensajes' : '/perfil?completar=1' }
+    return { success: true, redirectTo: p?.completo ? '/admin/dashboard' : '/perfil?completar=1' }
   }
-  if (await tieneIntencionReserva()) return { success: true, redirectTo: '/reservar' }
   return { success: true, redirectTo: '/' }
 }
 

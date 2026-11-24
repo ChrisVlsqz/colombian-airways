@@ -199,3 +199,10 @@ export async function enviarAvisoVueloCancelado(email: string, codigoVuelo: stri
   await enviarCorreo(email, asunto, texto, html)
   return { asunto }
 }
+
+export async function enviarNotificacionTransaccional(email: string, asunto: string, cuerpo: string) {
+  const safeSubject = escaparHtml(asunto)
+  const safeBody = escaparHtml(cuerpo).replace(/\n/g, '<br>')
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;color:#1b1d22"><div style="max-width:560px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#6f0303;color:#fff;padding:24px 32px;font-size:20px;font-weight:bold">Colombian Airways</div><div style="padding:32px"><h1 style="font-size:22px">${safeSubject}</h1><p>${safeBody}</p></div></div></body></html>`
+  await enviarCorreo(email, asunto, cuerpo, html)
+}

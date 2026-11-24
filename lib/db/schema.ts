@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
   date,
   integer,
   index,
@@ -98,6 +99,43 @@ export const cuentaFinanciera = pgTable('cuenta_financiera', {
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
+export const tarjeta = pgTable('tarjeta', {
+  idTarjeta: serial('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  tipo: text('tipo').notNull(),
+  titular: text('titular').notNull(),
+  ultimosCuatro: text('ultimos_cuatro').notNull(),
+  franquicia: text('franquicia').notNull().default('OTRA'),
+  tokenCifrado: text('token_cifrado').notNull().unique(),
+  mesVencimiento: integer('mes_vencimiento').notNull(),
+  anioVencimiento: integer('anio_vencimiento').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (table) => [
+  index('tarjeta_user_id_idx').on(table.userId),
+  check('tarjeta_franquicia_check', sql`${table.franquicia} in ('VISA', 'MASTERCARD', 'AMEX', 'DISCOVER', 'DINERS', 'JCB', 'UNIONPAY', 'OTRA')`),
+])
+
+export const movimientoFinanciero = pgTable('movimiento_financiero', {
+  idMovimiento: serial('id').primaryKey(),
+  cuentaId: integer('cuenta_financiera_id').notNull().references(() => cuentaFinanciera.id, { onDelete: 'restrict' }),
+  tipo: text('tipo').notNull(),
+  valor: numeric('valor', { precision: 12, scale: 2 }).notNull(),
+  referencia: text('referencia').notNull().unique(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [index('movimiento_cuenta_fecha_idx').on(table.cuentaId, table.createdAt)])
+
+export const pago = pgTable('pago', {
+  idPago: serial('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'restrict' }),
+  tarjetaId: integer('tarjeta_id').references(() => tarjeta.idTarjeta, { onDelete: 'set null' }),
+  metodo: text('metodo').notNull(),
+  valor: numeric('valor', { precision: 12, scale: 2 }).notNull(),
+  referencia: text('referencia').notNull().unique(),
+  estado: text('estado').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [index('pago_user_created_idx').on(table.userId, table.createdAt)])
+
 export const intentoLogin = pgTable('intento_login', {
   identificador: text('identificador').primaryKey(),
   intentos: integer('intentos').notNull().default(0),
@@ -191,7 +229,9 @@ export const promocion = pgTable('promocion', {
   fechaExpiracion: timestamp('fecha_expiracion').notNull(),
   activa: boolean('activa').notNull().default(true),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (table) => [
+  uniqueIndex('promocion_una_activa_por_vuelo_idx').on(table.idVuelo).where(sql`${table.activa} = true`),
+])
 
 export const noticia = pgTable('noticia', {
   idNoticia: serial('id').primaryKey(),
@@ -213,5 +253,90 @@ export const busquedaRegistrada = pgTable('busqueda_registrada', {
   fechaSalida: date('fecha_salida', { mode: 'string' }),
   costoMaximo: numeric('costo_maximo'),
   tipoVuelo: text('tipo_vuelo'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+// Sincronizado con information_schema de Supabase (Iteración 3, HU-17/18/19/21/31).
+export const carrito = pgTable('carrito', {
+  idCarrito: serial('id').primaryKey(),
+  idSesion: text('sesion_visitante_id').references(() => sesionVisitante.idSesion, { onDelete: 'set null' }),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  accion: text('accion').notNull(),
+  tipoTrayecto: text('tipo_trayecto').notNull().default('UNICO'),
+  pasoActual: text('paso_actual').notNull().default('VUELO'),
+  estado: text('estado').notNull().default('PENDIENTE_AUTENTICACION'),
+  retencionHasta: timestamp('retencion_hasta'),
+  venceEn: timestamp('vence_en'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+})
+
+export const pasajero = pgTable('pasajero', {
+  idPasajero: serial('id').primaryKey(),
+  documento: text('documento').notNull().unique(),
+  nombres: text('nombres').notNull(),
+  apellidos: text('apellidos').notNull(),
+  fechaNacimiento: date('fecha_nacimiento', { mode: 'string' }).notNull(),
+  genero: text('genero').notNull(),
+  telefono: text('telefono').notNull(),
+  correo: text('correo').notNull(),
+  nombreContacto: text('nombre_contacto').notNull(),
+  telefonoContacto: text('telefono_contacto').notNull(),
+  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const reservaCompra = pgTable('reserva_compra', {
+  idReservaCompra: serial('id').primaryKey(),
+  codigoReserva: text('codigo_reserva').notNull().unique(),
+  clienteId: text('cliente_id').notNull().references(() => user.id),
+  carritoId: integer('carrito_id').references(() => carrito.idCarrito, { onDelete: 'set null' }),
+  tipo: text('tipo').notNull(),
+  tipoTrayecto: text('tipo_trayecto').notNull(),
+  estado: text('estado').notNull().default('VIGENTE'),
+  venceEn: timestamp('vence_en'),
+  convertidaEn: timestamp('convertida_en'),
+  valorTotal: numeric('valor_total').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const itemCarrito = pgTable('item_carrito', {
+  idItem: serial('id').primaryKey(),
+  carritoId: integer('carrito_id').notNull().references(() => carrito.idCarrito, { onDelete: 'cascade' }),
+  vueloId: integer('vuelo_id').notNull().references(() => vuelo.idVuelo),
+  tramo: text('tramo').notNull().default('IDA'),
+  clase: text('clase').notNull(),
+  pasajeroId: integer('pasajero_id').references(() => pasajero.idPasajero, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const tiquete = pgTable('tiquete', {
+  idTiquete: serial('id').primaryKey(),
+  reservaCompraId: integer('reserva_compra_id').notNull().references(() => reservaCompra.idReservaCompra),
+  pasajeroId: integer('pasajero_id').notNull().references(() => pasajero.idPasajero),
+  vueloId: integer('vuelo_id').notNull().references(() => vuelo.idVuelo),
+  tramo: text('tramo').notNull().default('IDA'),
+  clase: text('clase').notNull(),
+  numeroSilla: integer('numero_silla').notNull(),
+  sillaConfirmada: boolean('silla_confirmada').notNull().default(false),
+  cambiosSilla: integer('cambios_silla').notNull().default(0),
+  estado: text('estado').notNull().default('ACTIVO'),
+  checkinEn: timestamp('checkin_en'),
+  valorPagado: numeric('valor_pagado').notNull(),
+  promocionId: integer('promocion_id').references(() => promocion.idPromocion, { onDelete: 'set null' }),
+  tiqueteOrigenId: integer('tiquete_origen_id'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('tiquete_vuelo_pasajero_activo_idx').on(table.vueloId, table.pasajeroId).where(sql`${table.estado} = 'ACTIVO'`),
+  uniqueIndex('tiquete_vuelo_silla_activo_idx').on(table.vueloId, table.numeroSilla).where(sql`${table.estado} = 'ACTIVO'`),
+])
+
+export const notificacionCorreo = pgTable('notificacion_correo', {
+  idNotificacion: serial('id').primaryKey(),
+  destinatario: text('destinatario').notNull(),
+  asunto: text('asunto').notNull(),
+  cuerpo: text('cuerpo').notNull(),
+  estado: text('estado').notNull(),
+  intentos: integer('intentos').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })

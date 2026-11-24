@@ -1,13 +1,14 @@
 'use client'
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useRouter } from 'next/navigation'
 import { TriangleAlert, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Campo } from '@/components/form-field'
 import { AlertaFormulario } from '@/components/form-field'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { aplicarPromocion, cancelarVuelo, editarVuelo, programarVuelo, type ResultadoVuelos } from '@/app/actions/vuelos'
+import { aplicarPromocion, cancelarVuelo, desactivarPromocion, editarVuelo, programarVuelo, type ResultadoVuelos } from '@/app/actions/vuelos'
 import { convertirHoraLocalAInstante, convertirInstanteAHoraLocal, type CiudadRuta } from '@/lib/vuelos'
 import { formatDateTime, useTimeFormat } from '@/components/time-format-provider'
 
@@ -120,7 +121,9 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
   const [regreso, setRegreso] = useState(false)
   const [costoEconomica, setCostoEconomica] = useState(initial?.costoEconomica ?? '')
   const [costoPrimera, setCostoPrimera] = useState(initial?.costoPrimera ?? '')
-  const [primeraManual, setPrimeraManual] = useState(Boolean(initial?.costoPrimera))
+  // Conserva como manual un precio guardado que no coincide con la regla automática.
+  const precioInicialNoAutomatico = Boolean(initial && Math.abs(Number(initial.costoPrimera) - Number(initial.costoEconomica) * 1.5) > 0.01)
+  const [primeraManual, setPrimeraManual] = useState(precioInicialNoAutomatico)
   const date = initial?.fechaSalida ?? ''
   const time = initial?.horaSalida.slice(0, 5) ?? ''
   const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : c.esOrigenInternacional)
@@ -147,8 +150,11 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
     <Campo etiqueta="Fecha de salida (hora local del origen)" name="fechaSalida" type="date" required defaultValue={date} min={new Date().toISOString().slice(0, 10)} />
     <Campo etiqueta="Hora de salida" name="horaSalida" type="time" required defaultValue={time} />
     <Campo etiqueta="Duración del vuelo (minutos)" name="duracionMinutos" type="number" min="1" max="2880" step="1" required defaultValue={initial?.duracionMinutos} />
-    <Campo etiqueta="Costo clase económica (COP)" name="costoEconomica" type="number" min="1" step="100" required value={costoEconomica} onChange={(event) => { const value = event.target.value; setCostoEconomica(value); if (!primeraManual && value) setCostoPrimera(String(Math.round(Number(value) * 1.5))) }} />
-    <Campo etiqueta="Costo primera clase (COP)" name="costoPrimera" type="number" min="1" step="100" required value={costoPrimera} onChange={(event) => { setCostoPrimera(event.target.value); setPrimeraManual(true) }} ayuda={!initial && !primeraManual ? 'Sugerido: 50% adicional sobre económica. Puedes editarlo.' : undefined} />
+    <Campo etiqueta="Costo clase económica (COP)" name="costoEconomica" type="number" min="1" step="0.01" required value={costoEconomica} onChange={(event) => { const value = event.target.value; setCostoEconomica(value); if (!primeraManual) setCostoPrimera(value ? String(Number(value) * 1.5) : '') }} />
+    <div className="flex flex-col gap-2">
+      <Campo etiqueta="Costo primera clase (COP)" name="costoPrimera" type="number" min="1" step="0.01" required value={costoPrimera} onChange={(event) => { setCostoPrimera(event.target.value); setPrimeraManual(true) }} ayuda={!primeraManual ? 'Se calcula como 1,5 veces la tarifa económica hasta que lo modifiques.' : 'Tarifa manual. Puedes volver al cálculo automático.'} />
+      {primeraManual && <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => { setPrimeraManual(false); setCostoPrimera(costoEconomica ? String(Number(costoEconomica) * 1.5) : '') }}>Restablecer cálculo automático</Button>}
+    </div>
     <ImagenVuelo inicial={initial?.imagen ?? null} />
     {!initial && tipo === 'INTERNACIONAL' && <div className="md:col-span-2 rounded-lg border p-4">
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="programarRegreso" checked={regreso} onChange={(e) => setRegreso(e.target.checked)} />Programar también el regreso con la ruta invertida</label>
@@ -184,6 +190,36 @@ export function PromocionForm({ idVuelo, preciosBase, clases, maxVigencia }: { i
     <Campo etiqueta="Vigente hasta (hora de Bogotá)" name="vigenteHasta" type="datetime-local" max={maxVigencia} required />
     {resultado && <AlertaFormulario tipo={resultado.success ? 'exito' : 'error'}>{resultado.message}</AlertaFormulario>}
     <Button type="submit" variant="outline" disabled={pendiente}>{pendiente ? 'Aplicando…' : 'Publicar promoción'}</Button>
+  </form>
+}
+
+export function CancelarPromocionForm({ idVuelo, idPromocion }: { idVuelo: number; idPromocion: number }) {
+  const router = useRouter()
+  const { formRef, enviar, resultado, pendiente } = useEnvioVuelo(desactivarPromocion)
+  const [confirmar, setConfirmar] = useState(false)
+  return <form ref={formRef} onSubmit={(event) => { event.preventDefault(); setConfirmar(true) }} className="space-y-3">
+    <input type="hidden" name="idVuelo" value={idVuelo} />
+    <input type="hidden" name="idPromocion" value={idPromocion} />
+    <Button type="submit" variant="destructive" disabled={pendiente}>{pendiente ? 'Desactivando…' : 'Desactivar / Cancelar promoción'}</Button>
+    {resultado && <AlertaFormulario tipo={resultado.success ? 'exito' : 'error'}>{resultado.message}</AlertaFormulario>}
+    <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogMedia><TriangleAlert className="text-amber-600" /></AlertDialogMedia>
+          <AlertDialogTitle>¿Desactivar esta promoción?</AlertDialogTitle>
+          <AlertDialogDescription>Los cupos aún libres volverán a ofrecerse con la tarifa base. Los tiquetes que ya se emitieron conservarán su valor pagado.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pendiente}>Volver</AlertDialogCancel>
+          <AlertDialogAction disabled={pendiente} onClick={async (event) => {
+            event.preventDefault()
+            setConfirmar(false)
+            if (formRef.current) await enviar(formRef.current)
+            router.refresh()
+          }}>{pendiente ? 'Desactivando…' : 'Confirmar desactivación'}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </form>
 }
 

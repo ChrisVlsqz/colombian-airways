@@ -1,6 +1,5 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
-import { Exo_2, Inter } from 'next/font/google'
 import { Toaster } from '@/components/ui/sonner'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
@@ -11,9 +10,6 @@ import { TimeFormatProvider } from '@/components/time-format-provider'
 import { VisitorSessionInit } from '@/components/visitor-session-init'
 import { MINUTOS_INACTIVIDAD_SESION } from '@/lib/auth'
 import './globals.css'
-
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
-const exo = Exo_2({ subsets: ['latin'], variable: '--font-exo', weight: ['500', '600', '700'] })
 
 export const metadata: Metadata = {
   title: {
@@ -46,7 +42,7 @@ export default async function RootLayout({
   const sesionInvalida = await tieneSesionInvalida()
   const usuario = await obtenerUsuarioActual()
   return (
-    <html lang="es" className={`${inter.variable} ${exo.variable} light`}>
+    <html lang="es" className="light">
       <body className="flex min-h-dvh flex-col bg-background font-sans antialiased">
         <TimeFormatProvider>
           <SiteHeader usuario={usuario} />

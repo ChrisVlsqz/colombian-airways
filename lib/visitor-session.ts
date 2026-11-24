@@ -8,7 +8,7 @@ import { busquedaRegistrada, sesionVisitante, verification } from '@/lib/db/sche
 const VISITOR_COOKIE = 'sgta_visitante'
 const INTENT_COOKIE = 'sgta_intencion_reserva'
 const THIRTY_DAYS = 30 * 24 * 60 * 60
-export type IntencionReserva = { vueloId: number; clase: 'PRIMERA_CLASE' | 'CLASE_ECONOMICA'; promocionId: number | null }
+export type IntencionReserva = { vueloId: number; clase: 'PRIMERA_CLASE' | 'CLASE_ECONOMICA'; promocionId: number | null; accion?: 'RESERVAR' | 'COMPRAR' }
 
 function cookieOptions(maxAge: number) {
   return { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge }
@@ -76,6 +76,8 @@ function validarIntencionFirmada(value: string): IntencionReserva | null {
     if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString()) as IntencionReserva
     if (!Number.isSafeInteger(data.vueloId) || data.vueloId <= 0 || !['PRIMERA_CLASE', 'CLASE_ECONOMICA'].includes(data.clase) || (data.promocionId !== null && (!Number.isSafeInteger(data.promocionId) || data.promocionId <= 0))) return null
+    if (data.accion !== undefined && data.accion !== 'RESERVAR' && data.accion !== 'COMPRAR') return null
+    data.accion ??= 'RESERVAR'
     return data
   } catch { return null }
 }
@@ -99,4 +101,19 @@ export async function obtenerIntencionReserva(): Promise<IntencionReserva | null
 
 export async function tieneIntencionReserva() {
   return (await obtenerIntencionReserva()) !== null
+}
+
+/** Quita la intención ya procesada y las cookies temporales sin borrar el historial de búsquedas vinculado al usuario. */
+export async function limpiarEstadoVisitante() {
+  const store = await cookies()
+  const token = store.get(VISITOR_COOKIE)?.value
+  if (token && /^[a-f0-9]{64}$/.test(token)) {
+    const [session] = await db.select({ id: sesionVisitante.idSesion }).from(sesionVisitante)
+      .where(eq(sesionVisitante.token, token)).limit(1)
+    if (session) {
+      await db.delete(verification).where(eq(verification.identifier, `sgta:visitor-intent:${session.id}`))
+    }
+  }
+  store.delete(INTENT_COOKIE)
+  store.delete(VISITOR_COOKIE)
 }

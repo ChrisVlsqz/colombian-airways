@@ -11,6 +11,7 @@ import { FormattedFlightDateTime, FormattedNewsText, FormattedTimestamp } from '
 import { extraerContenidoNoticia } from '@/lib/noticias'
 
 export const metadata = { title: 'Noticias' }
+export const dynamic = 'force-dynamic'
 export default async function NoticiasPage() {
   const usuario = await obtenerUsuarioActual()
   if (usuario?.rol === 'administrador' && usuario.debeCambiarContrasena) redirect('/perfil?cambiar-contrasena=1')

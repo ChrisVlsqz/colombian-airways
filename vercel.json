@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/archivar-vuelos",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/limpieza-operaciones",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

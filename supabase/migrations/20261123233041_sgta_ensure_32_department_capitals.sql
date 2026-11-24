@@ -1,0 +1,40 @@
+-- Asegura que las 32 capitales departamentales estén disponibles para
+-- programar vuelos nacionales, incluso en bases que ya tenían un catálogo parcial.
+INSERT INTO public.ciudad (nombre, pais, zona_horaria_iana, es_capital_nacional)
+VALUES
+  ('Leticia', 'Colombia', 'America/Bogota', true),
+  ('Medellín', 'Colombia', 'America/Bogota', true),
+  ('Arauca', 'Colombia', 'America/Bogota', true),
+  ('Barranquilla', 'Colombia', 'America/Bogota', true),
+  ('Cartagena', 'Colombia', 'America/Bogota', true),
+  ('Tunja', 'Colombia', 'America/Bogota', true),
+  ('Manizales', 'Colombia', 'America/Bogota', true),
+  ('Florencia', 'Colombia', 'America/Bogota', true),
+  ('Yopal', 'Colombia', 'America/Bogota', true),
+  ('Popayán', 'Colombia', 'America/Bogota', true),
+  ('Valledupar', 'Colombia', 'America/Bogota', true),
+  ('Quibdó', 'Colombia', 'America/Bogota', true),
+  ('Montería', 'Colombia', 'America/Bogota', true),
+  ('Bogotá', 'Colombia', 'America/Bogota', true),
+  ('Inírida', 'Colombia', 'America/Bogota', true),
+  ('San José del Guaviare', 'Colombia', 'America/Bogota', true),
+  ('Neiva', 'Colombia', 'America/Bogota', true),
+  ('Riohacha', 'Colombia', 'America/Bogota', true),
+  ('Santa Marta', 'Colombia', 'America/Bogota', true),
+  ('Villavicencio', 'Colombia', 'America/Bogota', true),
+  ('Pasto', 'Colombia', 'America/Bogota', true),
+  ('Cúcuta', 'Colombia', 'America/Bogota', true),
+  ('Mocoa', 'Colombia', 'America/Bogota', true),
+  ('Armenia', 'Colombia', 'America/Bogota', true),
+  ('Pereira', 'Colombia', 'America/Bogota', true),
+  ('San Andrés', 'Colombia', 'America/Bogota', true),
+  ('Bucaramanga', 'Colombia', 'America/Bogota', true),
+  ('Sincelejo', 'Colombia', 'America/Bogota', true),
+  ('Ibagué', 'Colombia', 'America/Bogota', true),
+  ('Cali', 'Colombia', 'America/Bogota', true),
+  ('Mitú', 'Colombia', 'America/Bogota', true),
+  ('Puerto Carreño', 'Colombia', 'America/Bogota', true)
+ON CONFLICT (nombre) DO UPDATE SET
+  pais = EXCLUDED.pais,
+  zona_horaria_iana = EXCLUDED.zona_horaria_iana,
+  es_capital_nacional = true;

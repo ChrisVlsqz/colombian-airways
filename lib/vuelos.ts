@@ -13,6 +13,14 @@ export const esquemaProgramacionVuelo = z.object({
   programarRegreso: z.enum(['on']).optional(),
   fechaRegreso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ingresa la fecha del regreso.').optional(),
   horaRegreso: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ingresa la hora del regreso.').optional(),
+}).superRefine((datos, contexto) => {
+  if (datos.costoPrimera < datos.costoEconomica) {
+    contexto.addIssue({
+      code: 'custom',
+      path: ['costoPrimera'],
+      message: 'El costo de primera clase no puede ser inferior al de clase económica.',
+    })
+  }
 })
 
 export type CiudadRuta = {
@@ -23,6 +31,14 @@ export type CiudadRuta = {
   esCapitalNacional: boolean
   esOrigenInternacional: boolean
   esDestinoInternacional: boolean
+}
+
+export function fechaHoyEnBogota(ahora = new Date()) {
+  const values = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(ahora)
+  const value = (key: string) => values.find((part) => part.type === key)?.value ?? ''
+  return `${value('year')}-${value('month')}-${value('day')}`
 }
 
 type PartesLocales = { anio: number; mes: number; dia: number; hora: number; minuto: number; segundo: number }

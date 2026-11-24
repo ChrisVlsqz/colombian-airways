@@ -126,7 +126,10 @@ export async function actualizarPerfil(
 export async function confirmarCambioCorreo(_prev: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   const sesion = await obtenerUsuarioActual()
   if (!sesion || sesion.rol === 'root') return { mensaje: 'No tienes permiso para realizar esta acción.' }
-  const parsed = z.object({ challenge: z.string().regex(/^[a-f0-9]{64}$/), codigo: z.string().regex(/^\d{6}$/) }).safeParse(Object.fromEntries(formData))
+  const parsed = z.object({
+    challenge: z.string().regex(/^[a-f0-9]{64}$/, 'La solicitud de verificación no es válida. Inicia nuevamente el proceso.'),
+    codigo: z.string().regex(/^\d{6}$/, 'Ingresa el código de 6 dígitos.'),
+  }).safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { errores: { codigo: 'Ingresa el código de 6 dígitos.' } }
   const result = await verificarOtp(parsed.data.challenge, parsed.data.codigo, 'cambio-correo')
   if (result.error) return { valores: { otpChallenge: parsed.data.challenge }, errores: { codigo: result.error } }

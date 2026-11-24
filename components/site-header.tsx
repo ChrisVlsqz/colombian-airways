@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import Link from 'next/link'
+import { ShoppingCart } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { LogoutButton } from '@/components/logout-button'
 import { UserAvatar } from '@/components/user-avatar'
@@ -22,6 +23,7 @@ function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
   }
   if (usuario?.rol === 'administrador') {
     return [
+      { href: '/admin/dashboard', etiqueta: 'Panel' },
       { href: '/admin/vuelos', etiqueta: 'Vuelos' },
       { href: '/admin/vuelos/realizados', etiqueta: 'Realizados' },
       { href: '/admin/noticias', etiqueta: 'Noticias' },
@@ -32,6 +34,8 @@ function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
   return [
     { href: '/', etiqueta: 'Inicio' },
     { href: '/vuelos', etiqueta: 'Vuelos' },
+    { href: '/mis-compras-y-reservas', etiqueta: 'Mis tiquetes' },
+    { href: '/gestion-financiera', etiqueta: 'Gestión financiera' },
     { href: '/noticias', etiqueta: 'Noticias' },
     { href: '/mensajes', etiqueta: 'Mensajes' },
     { href: '/perfil', etiqueta: 'Mi perfil' },
@@ -56,13 +60,13 @@ export function SiteHeader({ usuario }: { usuario: UsuarioSesion | null }) {
           />
         </Link>
 
-        <nav aria-label="Principal" className="hidden flex-1 md:block">
-          <ul className="flex items-center gap-1">
+        <nav aria-label="Principal" className="hidden min-w-0 flex-1 xl:block">
+          <ul className="flex flex-nowrap items-center gap-1.5">
             {enlaces.map((e) => (
-              <li key={e.href}>
+              <li key={e.href} className="shrink-0">
                 <Link
                   href={e.href}
-                  className="rounded-md px-3 py-2 text-sm font-medium text-primary-foreground/85 transition-colors hover:bg-white/10 hover:text-primary-foreground"
+                  className="whitespace-nowrap rounded-md px-2.5 py-2 text-sm font-medium text-primary-foreground/85 transition-colors hover:bg-white/10 hover:text-primary-foreground"
                 >
                   {e.etiqueta}
                 </Link>
@@ -108,14 +112,19 @@ export function SiteHeader({ usuario }: { usuario: UsuarioSesion | null }) {
               </Link>
             </>
           )}
+          {usuario?.rol === 'cliente' && (
+            <Link href="/carrito" aria-label="Carrito de compras" title="Carrito de compras" className="inline-flex size-10 items-center justify-center rounded-md text-primary-foreground hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <ShoppingCart className="size-5" aria-hidden="true" />
+            </Link>
+          )}
         </div>
       </div>
 
       {enlaces.length > 1 && (
-        <nav aria-label="Principal móvil" className="border-t border-white/10 md:hidden">
-          <ul className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-2 py-1">
+        <nav aria-label="Principal móvil" className="border-t border-white/10 xl:hidden">
+          <ul className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-1">
             {enlaces.map((e) => (
-              <li key={e.href}>
+              <li key={e.href} className="shrink-0">
                 <Link
                   href={e.href}
                   className="block whitespace-nowrap rounded-md px-3 py-1.5 text-sm text-primary-foreground/85 hover:bg-white/10"
