@@ -26,7 +26,8 @@ async function autorizarTarjeta(tx: Parameters<Parameters<typeof db.transaction>
   const [row] = await tx.select().from(tarjeta).where(and(eq(tarjeta.idTarjeta, tarjetaId), eq(tarjeta.userId, userId))).for('update').limit(1)
   if (!row) throw new Error('Selecciona una tarjeta registrada en tu cuenta.')
   const hoy = new Date()
-  if (row.anioVencimiento < hoy.getFullYear() || (row.anioVencimiento === hoy.getFullYear() && row.mesVencimiento < hoy.getMonth() + 1)) {
+  const anioCompleto = row.anioVencimiento < 100 ? 2000 + row.anioVencimiento : row.anioVencimiento
+  if (anioCompleto < hoy.getFullYear() || (anioCompleto === hoy.getFullYear() && row.mesVencimiento < hoy.getMonth() + 1)) {
     throw new Error('La tarjeta seleccionada está vencida.')
   }
   // Regla estable del simulador para probar un rechazo sin contactar una pasarela real.

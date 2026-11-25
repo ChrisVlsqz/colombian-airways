@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { noticia, vuelo } from '@/lib/db/schema'
 import { registrarActividad } from '@/lib/actividad'
+import { registrarAuditoriaAdmin } from '@/lib/auditoria-admin'
 import { obtenerUsuarioActual } from '@/lib/session'
 
 const imagePath = /^\/api\/uploads\/noticias\/[0-9a-f-]{36}\.(jpg|png|webp)$/i
@@ -31,8 +32,9 @@ export async function crearNoticiaManual(formData: FormData): Promise<ResultadoN
     if (!parsed.success) return { success: false, message: parsed.error.issues[0]?.message ?? 'Revisa los datos de la noticia.' }
     const { titulo, contenido, imagen } = parsed.data
     const storedContent = imagen ? `[[SGTA_IMAGE:${imagen}]]\n${contenido}` : contenido
-    await db.insert(noticia).values({ titulo, contenido: storedContent, tipo: 'GENERAL', activa: true })
+    const [created] = await db.insert(noticia).values({ titulo, contenido: storedContent, tipo: 'GENERAL', activa: true }).returning({ id: noticia.idNoticia })
     await registrarActividad(admin.id, 'NOTICIA_GENERAL_PUBLICADA', titulo)
+    await registrarAuditoriaAdmin({ admin, accion: 'PUBLICAR', modulo: 'NOTICIAS', entidad: 'noticia', registroId: created.id, nuevos: { titulo, contenido: storedContent, activa: true } })
     revalidatePath('/noticias'); revalidatePath('/noticias/promociones'); revalidatePath('/admin/noticias')
     return { success: true, message: 'La noticia se publicó correctamente.' }
   } catch (error) {
@@ -45,10 +47,12 @@ export async function cambiarEstadoNoticia(id: number, activa: boolean): Promise
   try {
     const admin = await administrador()
     if (!Number.isSafeInteger(id) || id <= 0 || typeof activa !== 'boolean') return { success: false, message: 'La noticia seleccionada no es válida.' }
+    const [before] = await db.select().from(noticia).where(eq(noticia.idNoticia, id)).limit(1)
     const [updated] = await db.update(noticia).set({ activa })
       .where(eq(noticia.idNoticia, id)).returning({ id: noticia.idNoticia, titulo: noticia.titulo, tipo: noticia.tipo })
     if (!updated) return { success: false, message: 'No encontramos esa noticia.' }
     await registrarActividad(admin.id, activa ? 'NOTICIA_ACTIVADA' : 'NOTICIA_DESACTIVADA', `${updated.tipo}: ${updated.titulo}`)
+    await registrarAuditoriaAdmin({ admin, accion: activa ? 'PUBLICAR' : 'DESPUBLICAR', modulo: 'NOTICIAS', entidad: 'noticia', registroId: id, anteriores: before, nuevos: updated })
     revalidatePath('/noticias'); revalidatePath('/noticias/promociones'); revalidatePath('/admin/noticias')
     return { success: true, message: activa ? 'La noticia está publicada.' : 'La noticia se desactivó.' }
   } catch (error) {

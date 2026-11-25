@@ -11,7 +11,7 @@ import { Campo } from '@/components/form-field'
 import { PersonalDataFields } from '@/components/personal-data-fields'
 import { logout } from '@/lib/auth-client'
 
-export function PerfilForm({ perfil, imagen }: { perfil: Record<string, string>; imagen: string | null }) {
+export function PerfilForm({ perfil, imagen, ocultarCredenciales = false }: { perfil: Record<string, string>; imagen: string | null; ocultarCredenciales?: boolean }) {
   const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(actualizarPerfil, {})
   const [estadoCorreo, accionCorreo, pendienteCorreo] = useActionState<EstadoFormulario, FormData>(confirmarCambioCorreo, {})
   const [estadoReenvioCorreo, accionReenvioCorreo, pendienteReenvioCorreo] = useActionState<EstadoFormulario, FormData>(reenviarOtpCambioCorreo, {})
@@ -20,8 +20,10 @@ export function PerfilForm({ perfil, imagen }: { perfil: Record<string, string>;
     <form action={accion} onSubmit={() => setValidationKey((key) => key + 1)} onReset={(event) => event.preventDefault()} className="flex flex-col gap-6" noValidate>
       {estado.mensaje && <AlertaFormulario tipo={estado.ok ? 'exito' : 'error'}>{estado.mensaje}</AlertaFormulario>}
       <PersonalDataFields valores={{ ...perfil, ...estado.valores }} errores={estado.errores} imagenActual={imagen} validationKey={validationKey} />
-      <Campo etiqueta="Correo electrónico" name="email" type="email" required autoComplete="email" defaultValue={estado.valores?.email ?? perfil.email} error={estado.errores?.email} validationKey={validationKey}/>
-      <Campo etiqueta="Usuario" name="usuario" required defaultValue={estado.valores?.usuario ?? perfil.usuario} error={estado.errores?.usuario} validationKey={validationKey}/>
+      {ocultarCredenciales ? <><input type="hidden" name="email" value={estado.valores?.email ?? perfil.email}/><input type="hidden" name="usuario" value={estado.valores?.usuario ?? perfil.usuario}/></> : <>
+        <Campo etiqueta="Correo electrónico" name="email" type="email" required autoComplete="email" defaultValue={estado.valores?.email ?? perfil.email} error={estado.errores?.email} validationKey={validationKey}/>
+        <Campo etiqueta="Usuario" name="usuario" required defaultValue={estado.valores?.usuario ?? perfil.usuario} error={estado.errores?.usuario} validationKey={validationKey}/>
+      </>}
       <Button type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar perfil'}</Button>
     </form>
     {estado.valores?.otpChallenge && !estadoCorreo.ok && <div className="flex flex-col gap-4 rounded-lg border p-4">
@@ -39,6 +41,18 @@ export function PerfilForm({ perfil, imagen }: { perfil: Record<string, string>;
       </form>
     </div>}
   </div>
+}
+
+export function PerfilCredencialesForm({ perfil }: { perfil: Record<string, string> }) {
+  const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(actualizarPerfil, {})
+  const campos = ['tipoDocumento','numeroDocumento','paisOrigen','departamento','municipio','nombres','apellidos','fechaNacimiento','tipoVia','numeroVia','complementoVia','direccionAdicional','genero']
+  return <form action={accion} className="flex flex-col gap-4" noValidate>
+    {campos.map((campo) => <input key={campo} type="hidden" name={campo} value={estado.valores?.[campo] ?? perfil[campo] ?? ''} />)}
+    {estado.mensaje && <AlertaFormulario tipo={estado.ok ? 'exito' : 'error'}>{estado.mensaje}</AlertaFormulario>}
+    <Campo etiqueta="Usuario" name="usuario" required defaultValue={estado.valores?.usuario ?? perfil.usuario} error={estado.errores?.usuario}/>
+    <Campo etiqueta="Correo electrónico" name="email" type="email" required defaultValue={estado.valores?.email ?? perfil.email} error={estado.errores?.email}/>
+    <Button type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar usuario y correo'}</Button>
+  </form>
 }
 
 export function CambioContrasenaForm({ root = false }: { root?: boolean }) {

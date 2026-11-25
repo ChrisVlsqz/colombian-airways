@@ -114,6 +114,7 @@ export const tarjeta = pgTable('tarjeta', {
 }, (table) => [
   index('tarjeta_user_id_idx').on(table.userId),
   check('tarjeta_franquicia_check', sql`${table.franquicia} in ('VISA', 'MASTERCARD', 'AMEX', 'DISCOVER', 'DINERS', 'JCB', 'UNIONPAY', 'OTRA')`),
+  check('tarjeta_anio_vencimiento_check', sql`${table.anioVencimiento} between 0 and 99`),
 ])
 
 export const movimientoFinanciero = pgTable('movimiento_financiero', {
@@ -150,6 +151,21 @@ export const registroActividad = pgTable('registro_actividad', {
   detalle: text('detalle'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 }, (table) => [index('registro_actividad_user_id_idx').on(table.userId)])
+
+export const auditoriaAdmin = pgTable('auditoria_admin', {
+  id: serial('id').primaryKey(),
+  administradorId: text('administrador_id'),
+  administradorNombre: text('administrador_nombre').notNull(),
+  administradorCorreo: text('administrador_correo').notNull(),
+  accion: text('accion').notNull(),
+  modulo: text('modulo').notNull(),
+  entidad: text('entidad').notNull(),
+  registroId: text('registro_id'),
+  valoresAnteriores: text('valores_anteriores'),
+  valoresNuevos: text('valores_nuevos'),
+  ip: text('ip'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [index('auditoria_admin_fecha_idx').on(table.createdAt), index('auditoria_admin_actor_idx').on(table.administradorId), index('auditoria_admin_modulo_accion_idx').on(table.modulo, table.accion)])
 
 export const parametroSistema = pgTable('parametro_sistema', {
   clave: text('clave').primaryKey(),

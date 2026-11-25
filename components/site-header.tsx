@@ -19,17 +19,10 @@ function enlacesPara(usuario: UsuarioSesion | null): Enlace[] {
     ]
   }
   if (usuario?.rol === 'root') {
-    return [{ href: '/root', etiqueta: 'Panel root' }]
+    return []
   }
   if (usuario?.rol === 'administrador') {
-    return [
-      { href: '/admin/dashboard', etiqueta: 'Panel' },
-      { href: '/admin/vuelos', etiqueta: 'Vuelos' },
-      { href: '/admin/vuelos/realizados', etiqueta: 'Realizados' },
-      { href: '/admin/noticias', etiqueta: 'Noticias' },
-      { href: '/admin/mensajes', etiqueta: 'Mensajes' },
-      { href: '/perfil', etiqueta: 'Mi perfil' },
-    ]
+    return []
   }
   return [
     { href: '/', etiqueta: 'Inicio' },

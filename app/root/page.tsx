@@ -1,19 +1,39 @@
-import Link from 'next/link'
+import { and, count, eq } from 'drizzle-orm'
 import { PageShell, Panel } from '@/components/page-shell'
-import { CrearAdminForm } from '@/components/action-form'
+import { RootTabs } from '@/components/root-tabs'
 import { requerirRootListo } from '@/lib/session'
 import { db } from '@/lib/db'
-import { user } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
-import { cambiarEstadoAdministrador } from '@/app/actions/root'
+import { noticia, user, vuelo } from '@/lib/db/schema'
 
 export const metadata = { title: 'Panel root' }
+
 export default async function RootPage() {
   await requerirRootListo()
-  const administradores = await db.select({ id: user.id, name: user.name, email: user.email, active: user.active }).from(user).where(eq(user.role, 'administrador')).orderBy(user.createdAt)
-  return <PageShell titulo="Panel root" descripcion="Administra las cuentas con rol administrador.">
-    <div className="grid gap-6 md:grid-cols-2"><Panel><h2 className="mb-5 font-heading text-xl font-semibold">Crear administrador</h2><CrearAdminForm/></Panel>
-      <Panel className="flex flex-col gap-3"><h2 className="font-heading text-xl font-semibold">Seguridad de la cuenta</h2><p className="text-sm text-muted-foreground">Actualiza tu contraseña de acceso.</p><Link href="/root/cambiar-contrasena" className="text-primary underline">Cambiar contraseña</Link></Panel>
-      <Panel className="md:col-span-2"><h2 className="mb-4 font-heading text-xl font-semibold">Administradores</h2>{administradores.length ? <ul className="space-y-3">{administradores.map(a => <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 border-b pb-3"><div><p className="font-medium">{a.name}</p><p className="text-sm text-muted-foreground">{a.email} · {a.active ? 'Activo' : 'Desactivado'}</p></div><form action={cambiarEstadoAdministrador}><input type="hidden" name="id" value={a.id}/><input type="hidden" name="activo" value={String(!a.active)}/><button className="rounded-md border px-3 py-2 text-sm">{a.active ? 'Desactivar' : 'Activar'}</button></form></li>)}</ul> : <p className="text-sm text-muted-foreground">No hay administradores.</p>}</Panel></div>
+  const [vuelosRows, noticiasRows, adminsActivosRows, adminsInactivosRows] = await Promise.all([
+    db.select({ total: count() }).from(vuelo).where(eq(vuelo.estado, 'PROGRAMADO')),
+    db.select({ total: count() }).from(noticia),
+    db.select({ total: count() }).from(user).where(and(eq(user.role, 'administrador'), eq(user.active, true))),
+    db.select({ total: count() }).from(user).where(and(eq(user.role, 'administrador'), eq(user.active, false))),
+  ])
+  const adminsActivos = Number(adminsActivosRows[0]?.total ?? 0), adminsInactivos = Number(adminsInactivosRows[0]?.total ?? 0)
+  const totalAdmins = adminsActivos + adminsInactivos
+  return <PageShell titulo="Resumen del sistema" descripcion="Indicadores administrativos generales.">
+    
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <Metric title="Administradores" value={totalAdmins} detail={`${adminsActivos} activos · ${adminsInactivos} desactivados`} />
+      <Metric title="Vuelos programados" value={vuelosRows[0]?.total ?? 0} detail="Vuelos con operación pendiente" />
+      <Metric title="Noticias" value={noticiasRows[0]?.total ?? 0} detail="Publicadas y archivadas" />
+    </div>
+    <Panel className="mt-6"><h2 className="font-heading text-xl font-semibold">Estado de administradores</h2><div className="mt-4 flex flex-wrap items-center gap-8"><Donut activos={adminsActivos} inactivos={adminsInactivos}/><p className="text-sm text-muted-foreground">La gráfica resume las cuentas administrativas activas y desactivadas.</p></div></Panel>
   </PageShell>
+}
+
+function Metric({ title, value, detail }: { title: string; value: number | string; detail: string }) {
+  return <Panel><p className="text-sm text-muted-foreground">{title}</p><p className="mt-1 text-3xl font-semibold tabular-nums">{value}</p><p className="mt-1 text-xs text-muted-foreground">{detail}</p></Panel>
+}
+
+function Donut({ activos, inactivos }: { activos: number; inactivos: number }) {
+  const total = activos + inactivos
+  const porcentaje = total ? Math.round(activos / total * 100) : 0
+  return <div aria-label={`${porcentaje}% activos`} role="img" className="relative size-32 shrink-0 rounded-full" style={{ background: `conic-gradient(#16a34a ${porcentaje}%, #ef4444 ${porcentaje}% 100%)` }}><div className="absolute inset-[18%] flex items-center justify-center rounded-full bg-card text-sm font-semibold">{porcentaje}%</div></div>
 }

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Campo } from '@/components/form-field'
 import { AlertaFormulario } from '@/components/form-field'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { aplicarPromocion, cancelarVuelo, desactivarPromocion, editarVuelo, programarVuelo, type ResultadoVuelos } from '@/app/actions/vuelos'
+import { actualizarImagenVuelo, aplicarPromocion, cancelarVuelo, desactivarPromocion, editarVuelo, programarVuelo, type ResultadoVuelos } from '@/app/actions/vuelos'
 import { convertirHoraLocalAInstante, convertirInstanteAHoraLocal, type CiudadRuta } from '@/lib/vuelos'
 import { formatDateTime, useTimeFormat } from '@/components/time-format-provider'
 
@@ -23,6 +23,7 @@ type VueloInicial = {
   costoEconomica: string
   costoPrimera: string
   imagen: string | null
+  sentido?: 'IDA' | 'REGRESO'
 }
 
 function useEnvioVuelo(action: (data: FormData) => Promise<ResultadoVuelos>) {
@@ -90,6 +91,29 @@ function ImagenVuelo({ inicial }: { inicial: string | null }) {
   </div>
 }
 
+export function ImagenVueloIndependiente({ idVuelo, inicial }: { idVuelo: number; inicial: string | null }) {
+  const [imagen, setImagen] = useState(inicial ?? '')
+  const [pendiente, setPendiente] = useState(false)
+  const [mensaje, setMensaje] = useState('')
+  async function cargar(event: ChangeEvent<HTMLInputElement>) {
+    const archivo = event.target.files?.[0]
+    if (!archivo) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type) || archivo.size > 5 * 1024 * 1024) { setMensaje('Selecciona JPG, PNG o WEBP de máximo 5 MB.'); event.target.value = ''; return }
+    setPendiente(true); setMensaje('')
+    try {
+      const body = new FormData(); body.append('imagen', archivo)
+      const response = await fetch('/api/admin/vuelos/imagen', { method: 'POST', body })
+      const uploaded = await response.json() as { success: boolean; path?: string; message?: string }
+      if (!response.ok || !uploaded.success || !uploaded.path) throw new Error(uploaded.message ?? 'No se pudo cargar la imagen.')
+      const saved = await actualizarImagenVuelo(idVuelo, uploaded.path)
+      if (!saved.success) throw new Error(saved.message)
+      setImagen(uploaded.path); setMensaje(saved.message)
+    } catch (error) { setMensaje(error instanceof Error ? error.message : 'No se pudo actualizar la imagen.') }
+    finally { setPendiente(false); event.target.value = '' }
+  }
+  return <div className="space-y-2 rounded-md border p-3"><label className="block text-xs font-medium">Actualizar solo imagen<input type="file" accept="image/jpeg,image/png,image/webp" onChange={cargar} disabled={pendiente} className="mt-1 block w-full text-xs" /></label>{imagen && <img src={imagen} alt="Imagen actual del vuelo" className="h-20 w-32 rounded-md object-cover" />}<p aria-live="polite" className="text-xs text-muted-foreground">{pendiente ? 'Guardando imagen…' : mensaje || 'JPG, PNG o WEBP · máximo 5 MB'}</p></div>
+}
+
 type PreviewState = { fecha: string; hora: string; duracion: string; origen: string; destino: string }
 
 function VistaPreviaVuelo({ ciudades, valores }: { ciudades: CiudadRuta[]; valores: PreviewState }) {
@@ -118,7 +142,10 @@ function VistaPreviaVuelo({ ciudades, valores }: { ciudades: CiudadRuta[]; valor
 function CamposProgramacion({ ciudades, initial, soloInternacional = false, preview }: { ciudades: CiudadRuta[]; initial?: VueloInicial; soloInternacional?: boolean; preview: PreviewState }) {
   const tipoInicial = initial?.tipo === 'INTERNACIONAL' || soloInternacional ? 'INTERNACIONAL' : 'NACIONAL'
   const [tipo, setTipo] = useState(tipoInicial)
-  const [regreso, setRegreso] = useState(false)
+  const sentidoInicial = initial?.sentido ?? (initial && tipoInicial === 'INTERNACIONAL' && ciudades.find((c) => c.idCiudad === initial.idCiudadOrigen)?.esDestinoInternacional ? 'REGRESO' : 'IDA')
+  const [sentido, setSentido] = useState<'IDA' | 'REGRESO'>(sentidoInicial)
+  const [origen, setOrigen] = useState(initial?.idCiudadOrigen ?? '')
+  const [destino, setDestino] = useState(initial?.idCiudadDestino ?? '')
   const [costoEconomica, setCostoEconomica] = useState(initial?.costoEconomica ?? '')
   const [costoPrimera, setCostoPrimera] = useState(initial?.costoPrimera ?? '')
   // Conserva como manual un precio guardado que no coincide con la regla automática.
@@ -126,24 +153,25 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
   const [primeraManual, setPrimeraManual] = useState(precioInicialNoAutomatico)
   const date = initial?.fechaSalida ?? ''
   const time = initial?.horaSalida.slice(0, 5) ?? ''
-  const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : c.esOrigenInternacional)
-  const opcionesDestino = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : c.esDestinoInternacional)
+  const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : sentido === 'IDA' ? c.esOrigenInternacional : c.esDestinoInternacional)
+  const opcionesDestino = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : sentido === 'IDA' ? c.esDestinoInternacional : c.esOrigenInternacional)
 
   return <div className="grid gap-4 md:grid-cols-2">
     <label className="flex flex-col gap-1.5 text-sm font-medium">Tipo de vuelo
-      <select name="tipo" value={tipo} disabled={soloInternacional} onChange={(e) => setTipo(e.target.value)} className="h-10 rounded-md border bg-background px-3">
+      <select name="tipo" value={tipo} disabled={soloInternacional} onChange={(e) => { setTipo(e.target.value); setOrigen(''); setDestino('') }} className="h-10 rounded-md border bg-background px-3">
         {!soloInternacional && <option value="NACIONAL">Nacional</option>}
         <option value="INTERNACIONAL">Internacional</option>
       </select>
       {soloInternacional && <input type="hidden" name="tipo" value="INTERNACIONAL" />}
     </label>
+    {tipo === 'INTERNACIONAL' && <label className="flex flex-col gap-1.5 text-sm font-medium">Sentido del vuelo <select name="sentido" required value={sentido} onChange={(e) => { setSentido(e.target.value as 'IDA' | 'REGRESO'); setOrigen(''); setDestino('') }} className="h-10 rounded-md border bg-background px-3"><option value="IDA">Colombia → Extranjero</option><option value="REGRESO">Extranjero → Colombia</option></select></label>}
     <label className="flex flex-col gap-1.5 text-sm font-medium">Ciudad de origen
-      <select name="idCiudadOrigen" defaultValue={initial?.idCiudadOrigen ?? ''} required className="h-10 rounded-md border bg-background px-3">
+      <select name="idCiudadOrigen" value={origen} onChange={(e) => setOrigen(e.target.value ? Number(e.target.value) : '')} required className="h-10 rounded-md border bg-background px-3">
         <option value="">Selecciona origen</option>{opcionesOrigen.map((c) => <option key={c.idCiudad} value={c.idCiudad}>{c.nombre} · {c.pais}</option>)}
       </select>
     </label>
     <label className="flex flex-col gap-1.5 text-sm font-medium">Ciudad de destino
-      <select name="idCiudadDestino" defaultValue={initial?.idCiudadDestino ?? ''} required className="h-10 rounded-md border bg-background px-3">
+      <select name="idCiudadDestino" value={destino} onChange={(e) => setDestino(e.target.value ? Number(e.target.value) : '')} required className="h-10 rounded-md border bg-background px-3">
         <option value="">Selecciona destino</option>{opcionesDestino.map((c) => <option key={c.idCiudad} value={c.idCiudad}>{c.nombre} · {c.pais}</option>)}
       </select>
     </label>
@@ -156,10 +184,6 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
       {primeraManual && <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => { setPrimeraManual(false); setCostoPrimera(costoEconomica ? String(Number(costoEconomica) * 1.5) : '') }}>Restablecer cálculo automático</Button>}
     </div>
     <ImagenVuelo inicial={initial?.imagen ?? null} />
-    {!initial && tipo === 'INTERNACIONAL' && <div className="md:col-span-2 rounded-lg border p-4">
-      <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="programarRegreso" checked={regreso} onChange={(e) => setRegreso(e.target.checked)} />Programar también el regreso con la ruta invertida</label>
-      {regreso && <div className="mt-4 grid gap-4 md:grid-cols-2"><Campo etiqueta="Fecha de regreso" name="fechaRegreso" type="date" required min={new Date().toISOString().slice(0, 10)} /><Campo etiqueta="Hora de salida del regreso" name="horaRegreso" type="time" required /></div>}
-    </div>}
     <VistaPreviaVuelo ciudades={ciudades} valores={preview} />
   </div>
 }

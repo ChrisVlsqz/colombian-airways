@@ -1,16 +1,18 @@
 import { and, eq } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/lib/db'
 import { ciudad, noticia, vuelo } from '@/lib/db/schema'
 import { convertirHoraLocalAInstante } from '@/lib/vuelos'
 import { registrarActividad } from '@/lib/actividad'
 
 export async function archivarVuelosRealizados(): Promise<number> {
-  const rows = await db.select({ flight: vuelo, zona: ciudad.zonaHoraria }).from(vuelo)
-    .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).where(eq(vuelo.estado, 'PROGRAMADO'))
+  const destino = alias(ciudad, 'zona_destino_archivo')
+  const rows = await db.select({ flight: vuelo, zona: destino.zonaHoraria }).from(vuelo)
+    .innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino)).where(eq(vuelo.estado, 'PROGRAMADO'))
   let archived = 0
   for (const row of rows) {
     try {
-      const instant = convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.zona)
+      const instant = convertirHoraLocalAInstante(`${row.flight.fechaLlegada}T${row.flight.horaLlegada.slice(0, 5)}`, row.zona)
       if (instant > new Date()) continue
       await db.transaction(async (tx) => {
         const [updated] = await tx.update(vuelo).set({ estado: 'REALIZADO', archivadoEn: new Date() })

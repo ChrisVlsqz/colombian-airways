@@ -8,6 +8,9 @@ import { db } from '@/lib/db'
 import { ciudad, noticia, promocion, vuelo } from '@/lib/db/schema'
 import { requerirUsuario } from '@/lib/session'
 import { convertirHoraLocalAInstante, convertirInstanteAHoraLocal } from '@/lib/vuelos'
+import Link from 'next/link'
+import { buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Gestionar promoción del vuelo' }
 
@@ -39,6 +42,7 @@ export default async function GestionarPromocionPage({ params }: { params: Promi
   const clases = activePromo || !vueloPuedePromocionarse ? [] : await disponibilidadParaPromocion(id)
 
   return <PageShell titulo="Gestionar promoción" descripcion={`${row.flight.codigoVuelo} · ${row.origin} → ${row.destination}`} ancho="max-w-3xl">
+    <Link href="/admin/vuelos" className={cn(buttonVariants({ variant: 'outline' }), 'mb-5')}>Volver a gestión de vuelos</Link>
     {activePromo ? <Panel className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-xl font-semibold">Promoción activa</h2>

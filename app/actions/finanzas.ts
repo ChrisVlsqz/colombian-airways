@@ -20,8 +20,8 @@ const schemaTarjeta = z.object({
 }).superRefine(({ vencimiento }, context) => {
   const [year, month] = vencimiento.split('-').map(Number)
   const now = new Date()
-  if (year < now.getFullYear() || year > 2100) {
-    context.addIssue({ code: 'custom', path: ['vencimiento'], message: 'El año de vencimiento debe ser un año válido de 4 dígitos entre el año actual y 2100.' })
+  if (year < now.getFullYear() || year > 2099) {
+    context.addIssue({ code: 'custom', path: ['vencimiento'], message: 'El año de vencimiento debe ser válido y no superar 2099.' })
   } else if (year === now.getFullYear() && month < now.getMonth() + 1) {
     context.addIssue({ code: 'custom', path: ['vencimiento'], message: 'La tarjeta ya está vencida.' })
   }
@@ -73,7 +73,7 @@ export async function guardarTarjeta(formData: FormData): Promise<{ success: boo
     const d = parsed.data
     const { month, year } = validarVencimiento(d.vencimiento)
     if (d.idTarjeta) {
-      const [updated] = await db.update(tarjeta).set({ tipo: d.tipo, titular: d.titular, mesVencimiento: month, anioVencimiento: year, updatedAt: new Date() })
+      const [updated] = await db.update(tarjeta).set({ tipo: d.tipo, titular: d.titular, mesVencimiento: month, anioVencimiento: year % 100, updatedAt: new Date() })
         .where(and(eq(tarjeta.idTarjeta, d.idTarjeta), eq(tarjeta.userId, usuario.id))).returning({ id: tarjeta.idTarjeta })
       if (!updated) return { success: false, message: 'No encontramos esa tarjeta en tu cuenta.' }
       try { await registrarActividad(usuario.id, 'TARJETA_EDITADA', `•••• ${d.idTarjeta}`) }
@@ -83,7 +83,7 @@ export async function guardarTarjeta(formData: FormData): Promise<{ success: boo
       if (!validarLuhn(numero)) return { success: false, message: 'El número de tarjeta no tiene un formato válido.' }
       const tokenCifrado = tokenizar(numero)
       try {
-        await db.insert(tarjeta).values({ userId: usuario.id, tipo: d.tipo, titular: d.titular, ultimosCuatro: numero.slice(-4), franquicia: detectarFranquicia(numero), tokenCifrado, mesVencimiento: month, anioVencimiento: year })
+        await db.insert(tarjeta).values({ userId: usuario.id, tipo: d.tipo, titular: d.titular, ultimosCuatro: numero.slice(-4), franquicia: detectarFranquicia(numero), tokenCifrado, mesVencimiento: month, anioVencimiento: year % 100 })
       } catch (error) {
         if (error && typeof error === 'object' && 'code' in error && error.code === '23505') return { success: false, message: 'Esta tarjeta ya está registrada.' }
         throw error

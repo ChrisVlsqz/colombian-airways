@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 export const esquemaProgramacionVuelo = z.object({
   tipo: z.enum(['NACIONAL', 'INTERNACIONAL']),
+  sentido: z.enum(['IDA', 'REGRESO']).optional(),
   fechaSalida: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ingresa una fecha válida.'),
   horaSalida: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ingresa una hora válida.'),
   idCiudadOrigen: z.coerce.number().int().positive('Selecciona una ciudad de origen.'),
@@ -10,10 +11,8 @@ export const esquemaProgramacionVuelo = z.object({
   costoEconomica: z.coerce.number().finite().positive('El costo de clase económica debe ser mayor que cero.'),
   costoPrimera: z.coerce.number().finite().positive('El costo de primera clase debe ser mayor que cero.'),
   imagen: z.union([z.literal(''), z.string().trim().max(2000).refine((value) => /^\/api\/uploads\/vuelos\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(value) || /^https?:\/\//i.test(value), 'Carga una imagen válida.')]).optional(),
-  programarRegreso: z.enum(['on']).optional(),
-  fechaRegreso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ingresa la fecha del regreso.').optional(),
-  horaRegreso: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ingresa la hora del regreso.').optional(),
 }).superRefine((datos, contexto) => {
+  if (datos.tipo === 'INTERNACIONAL' && !datos.sentido) contexto.addIssue({ code: 'custom', path: ['sentido'], message: 'Selecciona el sentido del vuelo internacional.' })
   if (datos.costoPrimera < datos.costoEconomica) {
     contexto.addIssue({
       code: 'custom',
