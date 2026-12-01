@@ -12,10 +12,10 @@ import { recargarSaldoConTarjeta } from '@/lib/finanzas/pagos'
 import { detectarFranquicia } from '@/lib/finanzas/franquicias'
 
 const schemaTarjeta = z.object({
-  idTarjeta: z.coerce.number().int().positive().optional(),
   tipo: z.enum(['CREDITO', 'DEBITO']),
   titular: z.string().trim().min(2).max(120),
-  numeroTarjeta: z.string().trim().optional(),
+  numeroTarjeta: z.string().regex(/^\d{13,19}$/, 'El número de tarjeta debe contener solo dígitos.'),
+  cvv: z.string().regex(/^\d{3,4}$/, 'Ingresa un CVV válido de 3 o 4 dígitos.'),
   vencimiento: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Indica un vencimiento válido.'),
 }).superRefine(({ vencimiento }, context) => {
   const [year, month] = vencimiento.split('-').map(Number)
@@ -72,28 +72,20 @@ export async function guardarTarjeta(formData: FormData): Promise<{ success: boo
     if (!parsed.success) return { success: false, message: parsed.error.issues[0]?.message ?? 'Revisa los datos de la tarjeta.' }
     const d = parsed.data
     const { month, year } = validarVencimiento(d.vencimiento)
-    if (d.idTarjeta) {
-      const [updated] = await db.update(tarjeta).set({ tipo: d.tipo, titular: d.titular, mesVencimiento: month, anioVencimiento: year % 100, updatedAt: new Date() })
-        .where(and(eq(tarjeta.idTarjeta, d.idTarjeta), eq(tarjeta.userId, usuario.id))).returning({ id: tarjeta.idTarjeta })
-      if (!updated) return { success: false, message: 'No encontramos esa tarjeta en tu cuenta.' }
-      try { await registrarActividad(usuario.id, 'TARJETA_EDITADA', `•••• ${d.idTarjeta}`) }
-      catch (error) { console.error('No se pudo registrar la edición de tarjeta', error) }
-    } else {
-      const numero = (d.numeroTarjeta ?? '').replace(/[\s-]/g, '')
-      if (!validarLuhn(numero)) return { success: false, message: 'El número de tarjeta no tiene un formato válido.' }
-      const tokenCifrado = tokenizar(numero)
-      try {
-        await db.insert(tarjeta).values({ userId: usuario.id, tipo: d.tipo, titular: d.titular, ultimosCuatro: numero.slice(-4), franquicia: detectarFranquicia(numero), tokenCifrado, mesVencimiento: month, anioVencimiento: year % 100 })
-      } catch (error) {
-        if (error && typeof error === 'object' && 'code' in error && error.code === '23505') return { success: false, message: 'Esta tarjeta ya está registrada.' }
-        throw error
-      }
-      try { await registrarActividad(usuario.id, 'TARJETA_REGISTRADA', `•••• ${numero.slice(-4)}`) }
-      catch (error) { console.error('No se pudo registrar la tarjeta en auditoría', error) }
+    const numero = d.numeroTarjeta
+    if (!validarLuhn(numero)) return { success: false, message: 'El número de tarjeta no tiene un formato válido.' }
+    const tokenCifrado = tokenizar(numero)
+    try {
+      await db.insert(tarjeta).values({ userId: usuario.id, tipo: d.tipo, titular: d.titular, ultimosCuatro: numero.slice(-4), franquicia: detectarFranquicia(numero), tokenCifrado, mesVencimiento: month, anioVencimiento: year % 100 })
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === '23505') return { success: false, message: 'Esta tarjeta ya está registrada.' }
+      throw error
     }
+    try { await registrarActividad(usuario.id, 'TARJETA_REGISTRADA', `•••• ${numero.slice(-4)}`) }
+    catch (error) { console.error('No se pudo registrar la tarjeta en auditoría', error) }
     try { revalidatePath('/gestion-financiera/tarjetas'); revalidatePath('/gestion-financiera/saldo') }
     catch (error) { console.error('No se pudo actualizar la vista de tarjetas', error) }
-    return { success: true, message: d.idTarjeta ? 'Tarjeta actualizada.' : 'Tarjeta registrada correctamente.' }
+    return { success: true, message: 'Tarjeta registrada correctamente.' }
   } catch (error) {
     console.error('Error gestionando tarjeta', error)
     return { success: false, message: 'No fue posible guardar la tarjeta. Verifica los datos e inténtalo de nuevo.' }

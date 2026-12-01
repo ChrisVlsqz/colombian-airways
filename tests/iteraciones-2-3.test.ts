@@ -4,6 +4,7 @@ import { formatearDuracionVuelo } from '../lib/duracion'
 import { fechaHoyEnBogota } from '../lib/vuelos'
 import { grupoTieneMenoresSinAdulto, operacionSchema, reservaVencida, viajeroSchema } from '../lib/reservas/reglas'
 import { detectarFranquicia } from '../lib/finanzas/franquicias'
+import { construirItinerariosEscala, esRutaDirectaPermitida, generarRutasPermitidas, hubsParaEscala, type CiudadRed } from '../lib/vuelos/red-aerea'
 
 const viajero = {
   documento: 'CC-12345678',
@@ -57,6 +58,70 @@ test('rechaza teléfonos de emergencia iguales aunque tengan formato distinto', 
   const parsed = viajeroSchema.safeParse({ ...viajero, telefonoContacto: '310-555-0142' })
   assert.equal(parsed.success, false)
   if (!parsed.success) assert.ok(parsed.error.issues.some((issue) => issue.path[0] === 'telefonoContacto' && /debe ser diferente/.test(issue.message)))
+})
+
+const ciudadesRed: CiudadRed[] = [
+  { id: 1, nombre: 'Bogotá', pais: 'Colombia', categoria: 'HUB_NACIONAL' },
+  { id: 2, nombre: 'Medellín', pais: 'Colombia', categoria: 'HUB_INTERNACIONAL' },
+  { id: 3, nombre: 'Cali', pais: 'Colombia', categoria: 'IMPORTANTE_TURISTICA' },
+  { id: 4, nombre: 'Barranquilla', pais: 'Colombia', categoria: 'IMPORTANTE_TURISTICA' },
+  { id: 5, nombre: 'Bucaramanga', pais: 'Colombia', categoria: 'IMPORTANTE_TURISTICA' },
+  { id: 6, nombre: 'Pereira', pais: 'Colombia', categoria: 'IMPORTANTE_TURISTICA' },
+  { id: 7, nombre: 'San Andrés', pais: 'Colombia', categoria: 'IMPORTANTE_TURISTICA' },
+  { id: 8, nombre: 'Cartagena', pais: 'Colombia', categoria: 'IMPORTANTE_TURISTICA' },
+  { id: 9, nombre: 'Santa Marta', pais: 'Colombia', categoria: 'IMPORTANTE_TURISTICA' },
+  { id: 10, nombre: 'Yopal', pais: 'Colombia', categoria: 'SECUNDARIA' },
+  { id: 11, nombre: 'Sincelejo', pais: 'Colombia', categoria: 'SECUNDARIA' },
+  ...['Madrid', 'Londres', 'New York', 'Buenos Aires', 'Miami'].map((nombre, index) => ({ id: 20 + index, nombre, pais: 'Exterior', categoria: 'INTERNACIONAL' as const, destinoInternacional: true })),
+]
+
+test('aplica conectividad directa nacional e internacional', () => {
+  const city = (name: string) => ciudadesRed.find((item) => item.nombre === name)!
+  assert.equal(esRutaDirectaPermitida(city('Bogotá'), city('Yopal')), true)
+  assert.equal(esRutaDirectaPermitida(city('Yopal'), city('Sincelejo')), false)
+  assert.equal(esRutaDirectaPermitida(city('Cartagena'), city('Santa Marta')), true)
+  assert.equal(esRutaDirectaPermitida(city('Cali'), city('Miami')), false)
+  assert.equal(esRutaDirectaPermitida(city('Bogotá'), city('Miami')), true)
+  assert.equal(esRutaDirectaPermitida(city('Medellín'), city('Miami')), true)
+  assert.deepEqual(hubsParaEscala(city('Yopal'), city('Sincelejo'), city('Bogotá'), city('Medellín')).map((hub) => hub.nombre), ['Bogotá'])
+  assert.deepEqual(hubsParaEscala(city('Cali'), city('Miami'), city('Bogotá'), city('Medellín')).map((hub) => hub.nombre), ['Bogotá', 'Medellín'])
+})
+
+test('registra las frecuencias mínimas por ruta y sentido', () => {
+  const capitals = ['Leticia', 'Medellín', 'Arauca', 'Barranquilla', 'Cartagena', 'Tunja', 'Manizales', 'Florencia', 'Yopal', 'Popayán', 'Valledupar', 'Quibdó', 'Montería', 'Bogotá', 'Inírida', 'San José del Guaviare', 'Neiva', 'Riohacha', 'Santa Marta', 'Villavicencio', 'Pasto', 'Cúcuta', 'Mocoa', 'Armenia', 'Pereira', 'San Andrés', 'Bucaramanga', 'Sincelejo', 'Ibagué', 'Cali', 'Mitú', 'Puerto Carreño']
+  const fullNetwork: CiudadRed[] = [
+    { id: 1, nombre: 'Bogotá', pais: 'Colombia', categoria: 'HUB_NACIONAL' },
+    { id: 2, nombre: 'Medellín', pais: 'Colombia', categoria: 'HUB_INTERNACIONAL' },
+    ...capitals.filter((name) => name !== 'Bogotá' && name !== 'Medellín').map((nombre, index) => ({ id: index + 3, nombre, pais: 'Colombia', categoria: ['Cali', 'Barranquilla', 'Bucaramanga', 'Pereira', 'San Andrés', 'Cartagena', 'Santa Marta'].includes(nombre) ? 'IMPORTANTE_TURISTICA' as const : 'SECUNDARIA' as const })),
+    ...['Madrid', 'Londres', 'New York', 'Buenos Aires', 'Miami'].map((nombre, index) => ({ id: index + 50, nombre, pais: 'Exterior', categoria: 'INTERNACIONAL' as const, destinoInternacional: true })),
+  ]
+  const routes = generarRutasPermitidas(fullNetwork)
+  const route = (origin: string, destination: string) => routes.find((item) => item.origenId === fullNetwork.find((city) => city.nombre === origin)!.id && item.destinoId === fullNetwork.find((city) => city.nombre === destination)!.id)!
+  assert.equal(route('Bogotá', 'Cartagena').frecuenciaMinimaDiaria, 6)
+  assert.equal(route('Cartagena', 'Bogotá').frecuenciaMinimaDiaria, 6)
+  assert.equal(route('Cartagena', 'Santa Marta').frecuenciaMinimaDiaria, 3)
+  assert.equal(route('Santa Marta', 'Cartagena').frecuenciaMinimaDiaria, 3)
+  assert.equal(route('Yopal', 'Bogotá').frecuenciaMinimaDiaria, 2)
+  assert.equal(route('Bogotá', 'Yopal').frecuenciaMinimaDiaria, 2)
+  assert.equal(route('Bogotá', 'Miami').frecuenciaMinimaDiaria, 10)
+  assert.equal(route('Miami', 'Bogotá').frecuenciaMinimaDiaria, 10)
+  assert.equal(route('Medellín', 'Miami').frecuenciaMinimaDiaria, 4)
+  assert.equal(route('Miami', 'Medellín').frecuenciaMinimaDiaria, 4)
+  assert.equal(routes.reduce((sum, item) => sum + item.frecuenciaMinimaDiaria, 0), 496)
+  assert.equal(routes.some((item) => item.origenId === fullNetwork.find((city) => city.nombre === 'Cali')!.id && item.destinoId === fullNetwork.find((city) => city.nombre === 'Miami')!.id), false)
+  assert.ok(routes.filter((item) => item.tipo === 'INTERNACIONAL' && fullNetwork.find((city) => city.id === item.origenId)?.pais === 'Colombia').every((item) => ['Bogotá', 'Medellín'].includes(fullNetwork.find((city) => city.id === item.origenId)!.nombre)))
+})
+
+test('arma Yopal → Bogotá → Sincelejo con escala de 60 a 360 minutos', () => {
+  const at = (hour: number, minute = 0) => new Date(Date.UTC(2026, 11, 5, hour, minute))
+  const flights = [
+    { vueloId: 1, origenId: 10, destinoId: 1, salida: at(5), llegada: at(6, 30) },
+    { vueloId: 2, origenId: 1, destinoId: 11, salida: at(7, 30), llegada: at(8, 30) },
+  ]
+  const valid = construirItinerariosEscala(10, 11, [1], flights)
+  assert.equal(valid.length, 1)
+  assert.equal(valid[0].esperaMinutos, 60)
+  assert.equal(construirItinerariosEscala(10, 11, [1], flights, 61, 360).length, 0)
 })
 
 test('rechaza documento igual al teléfono', () => {

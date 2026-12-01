@@ -5,12 +5,12 @@ import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import type { ReactNode } from 'react'
 
-const links = [['/admin/dashboard','Panel'], ['/admin/vuelos','Vuelos'], ['/admin/noticias','Noticias'], ['/admin/mensajes','Mensajes'], ['/perfil','Mi perfil']] as const
+const links = [['/admin/dashboard','Panel'], ['/admin/vuelos','Vuelos'], ['/admin/noticias','Noticias'], ['/admin/mensajes','Mensajes'], ['/admin/configuracion/destinos','Configuración'], ['/perfil','Mi perfil']] as const
 
 export function AdminSidebar() {
   const pathname = usePathname()
   return <nav aria-label="Secciones de administración" className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible">{links.map(([href,label]) => {
-    const active = pathname === href || (href === '/admin/vuelos' && pathname.startsWith('/admin/vuelos/'))
+    const active = pathname === href || (href === '/admin/vuelos' && pathname.startsWith('/admin/vuelos/')) || (href === '/admin/configuracion/destinos' && pathname.startsWith('/admin/configuracion/'))
     return <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={cn('shrink-0 rounded-md px-3 py-2 text-sm font-medium', active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>{label}</Link>
   })}</nav>
 }

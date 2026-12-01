@@ -5,7 +5,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { db } from '@/lib/db'
-import { carrito, ciudad, itemCarrito, noticia, notificacionCorreo, pasajero, promocion, reservaCompra, tiquete, vuelo } from '@/lib/db/schema'
+import { ciudad, noticia, notificacionCorreo, pasajero, promocion, reservaCompra, rutaAerea, tiquete, vuelo } from '@/lib/db/schema'
 import { registrarActividad } from '@/lib/actividad'
 import { registrarAuditoriaAdmin } from '@/lib/auditoria-admin'
 import { archivarVuelosRealizados as archivar } from '@/lib/archivar-vuelos'
@@ -15,12 +15,12 @@ import { formatearDuracionVuelo } from '@/lib/duracion'
 import {
   convertirHoraLocalAInstante, convertirInstanteAHoraLocal, type CiudadRuta, esquemaProgramacionVuelo,
 } from '@/lib/vuelos'
+import { esRutaDirectaPermitida } from '@/lib/vuelos/red-aerea'
 
 export type ResultadoVuelos = { success: boolean; message: string; codigo?: string }
 
 function formDataComoObjeto(formData: FormData) {
   const values = Object.fromEntries(formData.entries())
-  if (values.imagen === '') delete values.imagen
   return values
 }
 
@@ -46,13 +46,11 @@ async function obtenerCiudades(origenId: number, destinoId: number) {
 }
 
 function validarRuta(tipo: 'NACIONAL' | 'INTERNACIONAL', origen: CiudadRuta, destino: CiudadRuta, sentido: 'IDA' | 'REGRESO' = 'IDA') {
-  if (tipo === 'NACIONAL') {
-    if (!origen.esCapitalNacional || !destino.esCapitalNacional || origen.pais !== destino.pais) {
-      throw new Error('Los vuelos nacionales deben conectar capitales del mismo país.')
-    }
-  } else if (sentido === 'IDA' ? (!origen.esOrigenInternacional || !destino.esDestinoInternacional) : (!origen.esDestinoInternacional || !destino.esOrigenInternacional)) {
-    throw new Error('La ruta internacional no está autorizada en el catálogo de ciudades.')
-  }
+  if (!esRutaDirectaPermitida(
+    { id: origen.idCiudad, nombre: origen.nombre, pais: origen.pais, categoria: origen.categoriaConectividad },
+    { id: destino.idCiudad, nombre: destino.nombre, pais: destino.pais, categoria: destino.categoriaConectividad },
+    tipo,
+  )) throw new Error(`La ruta directa ${sentido === 'REGRESO' ? 'de regreso' : ''} no está permitida por las reglas de conectividad.`)
 }
 
 type DatosVuelo = z.infer<typeof esquemaProgramacionVuelo>
@@ -67,9 +65,12 @@ function datosSalida(fecha: string, hora: string, zona: string, duracion: number
 }
 
 async function crearVueloTx(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], datos: DatosVuelo, ciudades: { origen: CiudadRuta; destino: CiudadRuta }, fecha: string, hora: string) {
+  const [ruta] = await tx.select({ id: rutaAerea.idRuta }).from(rutaAerea).where(and(eq(rutaAerea.origenId, ciudades.origen.idCiudad), eq(rutaAerea.destinoId, ciudades.destino.idCiudad), eq(rutaAerea.tipo, datos.tipo), eq(rutaAerea.activa, true))).limit(1)
+  if (!ruta) throw new Error('La conectividad no permite programar un vuelo directo entre estas ciudades.')
   const salida = datosSalida(fecha, hora, ciudades.origen.zonaHoraria, datos.duracionMinutos, ciudades.destino.zonaHoraria)
   const capacidad = datos.tipo === 'NACIONAL' ? { capacidadPrimera: 25, capacidadEconomica: 125 } : { capacidadPrimera: 50, capacidadEconomica: 200 }
   const [fila] = await tx.insert(vuelo).values({
+    rutaId: ruta.id,
     codigoVuelo: `SGTA-PENDIENTE-${crypto.randomUUID()}`,
     idCiudadOrigen: ciudades.origen.idCiudad,
     idCiudadDestino: ciudades.destino.idCiudad,
@@ -84,7 +85,6 @@ async function crearVueloTx(tx: Parameters<Parameters<typeof db.transaction>[0]>
     tipo: datos.tipo,
     estado: 'PROGRAMADO',
     ...capacidad,
-    imagen: datos.imagen || null,
   }).returning({ id: vuelo.idVuelo })
   if (fila.id > 999999) throw new Error('Se agotó el rango de códigos consecutivos SGTA-XXXXXX.')
   const codigo = `SGTA-${String(fila.id).padStart(6, '0')}`
@@ -102,10 +102,12 @@ export async function programarVuelo(formData: FormData): Promise<ResultadoVuelo
     const datos = parsed.data
     const ciudades = await obtenerCiudades(datos.idCiudadOrigen, datos.idCiudadDestino)
     validarRuta(datos.tipo, ciudades.origen, ciudades.destino, datos.sentido)
+    const [ruta] = await db.select({ id: rutaAerea.idRuta }).from(rutaAerea).where(and(eq(rutaAerea.origenId, ciudades.origen.idCiudad), eq(rutaAerea.destinoId, ciudades.destino.idCiudad), eq(rutaAerea.tipo, datos.tipo), eq(rutaAerea.activa, true))).limit(1)
+    if (!ruta) throw new Error('La conectividad no permite programar un vuelo directo entre estas ciudades.')
     const principal = await db.transaction((tx) => crearVueloTx(tx, datos, ciudades, datos.fechaSalida, datos.horaSalida))
     await registrarActividad(admin.id, 'VUELO_PROGRAMADO', principal.codigo)
     revalidatePath('/admin/vuelos'); revalidatePath('/noticias'); revalidatePath('/vuelos'); revalidatePath('/')
-    await registrarAuditoriaAdmin({ admin, accion: 'CREAR', modulo: 'VUELOS', entidad: 'vuelo', registroId: principal.id, nuevos: { codigo: principal.codigo, tipo: datos.tipo, sentido: datos.sentido, origen: ciudades.origen.nombre, destino: ciudades.destino.nombre, fecha: datos.fechaSalida, hora: datos.horaSalida, imagen: datos.imagen ?? null } })
+    await registrarAuditoriaAdmin({ admin, accion: 'CREAR', modulo: 'VUELOS', entidad: 'vuelo', registroId: principal.id, nuevos: { codigo: principal.codigo, tipo: datos.tipo, sentido: datos.sentido, origen: ciudades.origen.nombre, destino: ciudades.destino.nombre, fecha: datos.fechaSalida, hora: datos.horaSalida } })
     return { success: true, message: `Vuelo programado: ${principal.codigo}.`, codigo: principal.codigo }
   } catch (error) {
     console.error('Error programando vuelo', error)
@@ -132,7 +134,7 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
     if (!parsed.success) return { success: false, message: errorDeValidacion(parsed.error) }
     const datos = parsed.data
     const anterior = await obtenerVueloProgramadoFuturo(id)
-    const snapshotAnterior = { imagen: anterior.imagen, origen: anterior.idCiudadOrigen, destino: anterior.idCiudadDestino, fechaSalida: anterior.fechaSalida, horaSalida: anterior.horaSalida, duracionMinutos: anterior.duracionMinutos, costoEconomica: anterior.costoEconomica, costoPrimera: anterior.costoPrimera, tipo: anterior.tipo }
+    const snapshotAnterior = { origen: anterior.idCiudadOrigen, destino: anterior.idCiudadDestino, fechaSalida: anterior.fechaSalida, horaSalida: anterior.horaSalida, duracionMinutos: anterior.duracionMinutos, costoEconomica: anterior.costoEconomica, costoPrimera: anterior.costoPrimera, tipo: anterior.tipo }
     const promocionesActivas = await db.select({ valor: promocion.valorPromocional, titulo: noticia.titulo }).from(promocion)
       .innerJoin(noticia, eq(noticia.idPromocion, promocion.idPromocion))
       .where(and(eq(promocion.idVuelo, id), eq(promocion.activa, true), eq(noticia.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
@@ -145,6 +147,8 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
     }
     const ciudades = await obtenerCiudades(datos.idCiudadOrigen, datos.idCiudadDestino)
     validarRuta(datos.tipo, ciudades.origen, ciudades.destino, datos.sentido)
+    const [ruta] = await db.select({ id: rutaAerea.idRuta }).from(rutaAerea).where(and(eq(rutaAerea.origenId, ciudades.origen.idCiudad), eq(rutaAerea.destinoId, ciudades.destino.idCiudad), eq(rutaAerea.tipo, datos.tipo), eq(rutaAerea.activa, true))).limit(1)
+    if (!ruta) throw new Error('La conectividad no permite programar un vuelo directo entre estas ciudades.')
     const salida = datosSalida(datos.fechaSalida, datos.horaSalida, ciudades.origen.zonaHoraria, datos.duracionMinutos, ciudades.destino.zonaHoraria)
     const vigencias = await db.select({ fecha: promocion.fechaExpiracion }).from(promocion)
       .where(and(eq(promocion.idVuelo, id), eq(promocion.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
@@ -167,11 +171,12 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
         .limit(1)
       if (reservas.length) throw new Error('No se puede editar el vuelo porque tiene reservas vigentes.')
       const [updated] = await tx.update(vuelo).set({
+        rutaId: ruta.id,
         idCiudadOrigen: ciudades.origen.idCiudad, idCiudadDestino: ciudades.destino.idCiudad,
         fechaSalida: salida.fechaSalida, horaSalida: salida.horaSalida,
         fechaLlegada: salida.fechaLlegada, horaLlegada: salida.horaLlegada,
         duracionMinutos: datos.duracionMinutos, costoPorPersona: datos.costoEconomica.toFixed(2), costoEconomica: datos.costoEconomica.toFixed(2), costoPrimera: datos.costoPrimera.toFixed(2),
-        tipo: datos.tipo, imagen: datos.imagen || null, ...capacidades,
+        tipo: datos.tipo, ...capacidades,
       }).where(and(eq(vuelo.idVuelo, id), eq(vuelo.estado, 'PROGRAMADO'))).returning({ id: vuelo.idVuelo })
       if (!updated) throw new Error('El vuelo cambió de estado. Actualiza la página e inténtalo nuevamente.')
       const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${formatearDuracionVuelo(datos.duracionMinutos)} · económica COP ${datos.costoEconomica.toLocaleString('es-CO')} · primera clase COP ${datos.costoPrimera.toLocaleString('es-CO')}.`
@@ -179,26 +184,13 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
         .where(and(eq(noticia.idVuelo, id), eq(noticia.tipo, 'VUELO')))
     })
     await registrarActividad(admin.id, 'VUELO_EDITADO', anterior.codigoVuelo)
-    await registrarAuditoriaAdmin({ admin, accion: 'EDITAR', modulo: 'VUELOS', entidad: 'vuelo', registroId: id, anteriores: snapshotAnterior, nuevos: { imagen: datos.imagen ?? null, origen: ciudades.origen.idCiudad, destino: ciudades.destino.idCiudad, fechaSalida: salida.fechaSalida, horaSalida: salida.horaSalida, duracionMinutos: datos.duracionMinutos, costoEconomica: datos.costoEconomica, costoPrimera: datos.costoPrimera, tipo: datos.tipo } })
+    await registrarAuditoriaAdmin({ admin, accion: 'EDITAR', modulo: 'VUELOS', entidad: 'vuelo', registroId: id, anteriores: snapshotAnterior, nuevos: { origen: ciudades.origen.idCiudad, destino: ciudades.destino.idCiudad, fechaSalida: salida.fechaSalida, horaSalida: salida.horaSalida, duracionMinutos: datos.duracionMinutos, costoEconomica: datos.costoEconomica, costoPrimera: datos.costoPrimera, tipo: datos.tipo } })
     revalidatePath('/admin/vuelos'); revalidatePath(`/admin/vuelos/${id}`); revalidatePath('/noticias'); revalidatePath('/vuelos')
     return { success: true, message: `El vuelo ${anterior.codigoVuelo} fue actualizado.` }
   } catch (error) {
     console.error('Error editando vuelo', error)
     return { success: false, message: error instanceof Error ? error.message : 'No fue posible editar el vuelo.' }
   }
-}
-
-export async function actualizarImagenVuelo(idVuelo: number, imagen: string): Promise<ResultadoVuelos> {
-  try {
-    const admin = await validarAdministrador()
-    if (!Number.isSafeInteger(idVuelo) || idVuelo <= 0 || !/^\/api\/uploads\/vuelos\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(imagen)) throw new Error('Selecciona una imagen válida.')
-    const [actual] = await db.select().from(vuelo).where(eq(vuelo.idVuelo, idVuelo)).limit(1)
-    if (!actual || !['PROGRAMADO', 'REALIZADO'].includes(actual.estado)) throw new Error('No encontramos un vuelo que admita actualizar su imagen.')
-    await db.update(vuelo).set({ imagen }).where(eq(vuelo.idVuelo, idVuelo))
-    await registrarAuditoriaAdmin({ admin, accion: 'EDITAR_IMAGEN', modulo: 'VUELOS', entidad: 'imagen', registroId: idVuelo, anteriores: { imagen: actual.imagen }, nuevos: { imagen } })
-    revalidatePath('/admin/vuelos'); revalidatePath(`/admin/vuelos/${idVuelo}`); revalidatePath('/vuelos')
-    return { success: true, message: `Imagen del vuelo ${actual.codigoVuelo} actualizada.` }
-  } catch (error) { return { success: false, message: error instanceof Error ? error.message : 'No fue posible actualizar la imagen.' } }
 }
 
 export async function cancelarVuelo(formData: FormData): Promise<ResultadoVuelos> {
@@ -269,7 +261,7 @@ export async function cancelarVuelo(formData: FormData): Promise<ResultadoVuelos
     await registrarActividad(admin.id, 'VUELO_CANCELADO', `${actual.codigoVuelo}; ${conteos.tiquetesVendidos} tiquetes vendidos; ${conteos.reservasCanceladas} reservas canceladas; ${conteos.pasajerosNotificados} pasajeros notificados`)
     await registrarAuditoriaAdmin({ admin, accion: 'CANCELAR', modulo: 'VUELOS', entidad: 'vuelo', registroId: id, anteriores: { estado: 'PROGRAMADO' }, nuevos: { estado: 'CANCELADO', codigo: actual.codigoVuelo } })
     revalidatePath('/admin/vuelos'); revalidatePath('/admin/vuelos/realizados'); revalidatePath('/noticias'); revalidatePath('/vuelos')
-    revalidatePath('/mis-compras-y-reservas')
+    revalidatePath('/mis-reservas')
     return { success: true, message: `Vuelo ${actual.codigoVuelo} cancelado. ${conteos.tiquetesVendidos} tiquete(s) vendido(s), ${conteos.reservasCanceladas} reserva(s) cancelada(s) y ${conteos.pasajerosNotificados} pasajero(s) notificado(s).` }
   } catch (error) {
     console.error('Error cancelando vuelo', error)
@@ -328,9 +320,7 @@ export async function aplicarPromocion(formData: FormData): Promise<ResultadoVue
       const [vendidos] = await tx.select({ total: count() }).from(tiquete)
         .innerJoin(reservaCompra, eq(reservaCompra.idReservaCompra, tiquete.reservaCompraId))
         .where(and(eq(tiquete.vueloId, d.idVuelo), eq(tiquete.clase, claseTicket), eq(tiquete.estado, 'ACTIVO'), reservaQueOcupaCupo))
-      const [retenidos] = await tx.select({ total: count() }).from(itemCarrito).innerJoin(carrito, eq(carrito.idCarrito, itemCarrito.carritoId))
-        .where(and(eq(itemCarrito.vueloId, d.idVuelo), eq(itemCarrito.clase, claseTicket), eq(carrito.estado, 'EN_CURSO'), gt(carrito.retencionHasta, now)))
-      const disponibles = Math.max(0, capacidad - Number(vendidos?.total ?? 0) - Number(retenidos?.total ?? 0))
+      const disponibles = Math.max(0, capacidad - Number(vendidos?.total ?? 0))
       if (d.cuposCubiertos > disponibles) throw new Error(`Solo hay ${disponibles} cupo(s) libres en esta clase para promocionar.`)
 
       const ruta = await obtenerCiudades(actual.idCiudadOrigen, actual.idCiudadDestino)
@@ -397,7 +387,7 @@ export async function vuelosProgramados(filters: { codigo?: string; origen?: str
   if (['PROGRAMADO', 'CANCELADO'].includes(filters.estado ?? '')) condiciones.push(eq(vuelo.estado, filters.estado!))
   if (['NACIONAL', 'INTERNACIONAL'].includes(filters.tipo ?? '')) condiciones.push(eq(vuelo.tipo, filters.tipo!))
   const pagina = Math.max(1, Number.parseInt(filters.pagina ?? '1', 10) || 1)
-  const [rows, totalRows] = await Promise.all([db.select({ vuelo, origen: ciudad.nombre, destino: destino.nombre, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
+  const [rows, totalRows] = await Promise.all([db.select({ vuelo, origen: ciudad.nombre, destino: destino.nombre, imagenDestino: destino.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
     .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
     .innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
     .where(and(...condiciones))
@@ -442,7 +432,7 @@ export async function buscarVuelosRealizados(filters: { codigo?: string; fecha?:
   if (filters.origen?.trim()) condiciones.push(ilike(ciudad.nombre, `%${filters.origen.trim()}%`))
   if (filters.destino?.trim()) condiciones.push(ilike(destino.nombre, `%${filters.destino.trim()}%`))
   const pagina = Math.max(1, Number.parseInt(filters.pagina ?? '1', 10) || 1)
-  const [rows, totalRows] = await Promise.all([db.select({ vuelo, origen: ciudad.nombre, destino: destino.nombre, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
+  const [rows, totalRows] = await Promise.all([db.select({ vuelo, origen: ciudad.nombre, destino: destino.nombre, imagenDestino: destino.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
     .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
     .where(and(...condiciones)).orderBy(desc(vuelo.archivadoEn), desc(vuelo.fechaSalida), desc(vuelo.horaSalida)).limit(50).offset((pagina - 1) * 50),
     db.select({ total: count() }).from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino)).where(and(...condiciones))])
@@ -463,8 +453,6 @@ export async function disponibilidadParaPromocion(idVuelo: number) {
     const [vendidos] = await db.select({ total: count() }).from(tiquete)
       .innerJoin(reservaCompra, eq(reservaCompra.idReservaCompra, tiquete.reservaCompraId))
       .where(and(eq(tiquete.vueloId, idVuelo), eq(tiquete.clase, claseTicket), eq(tiquete.estado, 'ACTIVO'), reservaQueOcupaCupo))
-    const [retenidos] = await db.select({ total: count() }).from(itemCarrito).innerJoin(carrito, eq(carrito.idCarrito, itemCarrito.carritoId))
-      .where(and(eq(itemCarrito.vueloId, idVuelo), eq(itemCarrito.clase, claseTicket), eq(carrito.estado, 'EN_CURSO'), gt(carrito.retencionHasta, new Date())))
-    return { valor: clase.valor, nombre: clase.nombre, disponibles: Math.max(0, clase.capacidad - Number(vendidos?.total ?? 0) - Number(retenidos?.total ?? 0)) }
+    return { valor: clase.valor, nombre: clase.nombre, disponibles: Math.max(0, clase.capacidad - Number(vendidos?.total ?? 0)) }
   }))
 }

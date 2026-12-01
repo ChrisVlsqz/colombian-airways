@@ -45,14 +45,32 @@ export function PerfilForm({ perfil, imagen, ocultarCredenciales = false }: { pe
 
 export function PerfilCredencialesForm({ perfil }: { perfil: Record<string, string> }) {
   const [estado, accion, pendiente] = useActionState<EstadoFormulario, FormData>(actualizarPerfil, {})
+  const [estadoCorreo, accionCorreo, pendienteCorreo] = useActionState<EstadoFormulario, FormData>(confirmarCambioCorreo, {})
+  const [estadoReenvioCorreo, accionReenvioCorreo, pendienteReenvioCorreo] = useActionState<EstadoFormulario, FormData>(reenviarOtpCambioCorreo, {})
   const campos = ['tipoDocumento','numeroDocumento','paisOrigen','departamento','municipio','nombres','apellidos','fechaNacimiento','tipoVia','numeroVia','complementoVia','direccionAdicional','genero']
-  return <form action={accion} className="flex flex-col gap-4" noValidate>
-    {campos.map((campo) => <input key={campo} type="hidden" name={campo} value={estado.valores?.[campo] ?? perfil[campo] ?? ''} />)}
-    {estado.mensaje && <AlertaFormulario tipo={estado.ok ? 'exito' : 'error'}>{estado.mensaje}</AlertaFormulario>}
-    <Campo etiqueta="Usuario" name="usuario" required defaultValue={estado.valores?.usuario ?? perfil.usuario} error={estado.errores?.usuario}/>
-    <Campo etiqueta="Correo electrónico" name="email" type="email" required defaultValue={estado.valores?.email ?? perfil.email} error={estado.errores?.email}/>
-    <Button type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar usuario y correo'}</Button>
-  </form>
+  return <div className="flex flex-col gap-5">
+    <form action={accion} className="flex flex-col gap-4" noValidate>
+      {campos.map((campo) => <input key={campo} type="hidden" name={campo} value={estado.valores?.[campo] ?? perfil[campo] ?? ''} />)}
+      {estado.mensaje && <AlertaFormulario tipo={estado.ok ? 'exito' : 'error'}>{estado.mensaje}</AlertaFormulario>}
+      <Campo etiqueta="Usuario" name="usuario" required defaultValue={estado.valores?.usuario ?? perfil.usuario} error={estado.errores?.usuario}/>
+      <Campo etiqueta="Correo electrónico" name="email" type="email" required defaultValue={estado.valores?.email ?? perfil.email} error={estado.errores?.email}/>
+      <Button type="submit" disabled={pendiente}>{pendiente ? 'Guardando…' : 'Guardar usuario y correo'}</Button>
+    </form>
+    {estado.valores?.otpChallenge && !estadoCorreo.ok && <div className="flex flex-col gap-4 rounded-lg border p-4">
+      <p className="text-sm">Confirma el nuevo correo con el código enviado. El correo actual se mantiene hasta verificarlo.</p>
+      <form action={accionCorreo} className="flex flex-col gap-4">
+        <input type="hidden" name="challenge" value={estado.valores.otpChallenge}/>
+        <Campo etiqueta="Código de verificación" name="codigo" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required error={estadoCorreo.errores?.codigo}/>
+        <Button type="submit" disabled={pendienteCorreo}>{pendienteCorreo ? 'Verificando…' : 'Verificar nuevo correo'}</Button>
+        {estadoCorreo.mensaje && <AlertaFormulario tipo={estadoCorreo.ok ? 'exito' : 'error'}>{estadoCorreo.mensaje}</AlertaFormulario>}
+      </form>
+      <form action={accionReenvioCorreo} className="flex flex-col gap-2">
+        <input type="hidden" name="challenge" value={estado.valores.otpChallenge}/>
+        <Button type="submit" variant="outline" disabled={pendienteReenvioCorreo}>{pendienteReenvioCorreo ? 'Enviando…' : 'Reenviar código'}</Button>
+        {estadoReenvioCorreo.mensaje && <AlertaFormulario tipo={estadoReenvioCorreo.ok ? 'exito' : 'error'}>{estadoReenvioCorreo.mensaje}</AlertaFormulario>}
+      </form>
+    </div>}
+  </div>
 }
 
 export function CambioContrasenaForm({ root = false }: { root?: boolean }) {

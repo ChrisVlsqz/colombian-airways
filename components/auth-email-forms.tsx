@@ -30,7 +30,7 @@ export function RecuperarContrasenaForm() {
       <input type="hidden" name="challenge" value={otpChallenge}/>
       <Campo etiqueta="Código de verificación" name="codigo" inputMode="numeric" autoComplete="one-time-code" maxLength={6} error={estado.errores?.codigo}/>
       <Button type="submit" disabled={pendiente}>{pendiente ? 'Verificando…' : 'Verificar código'}</Button>
-      <Button type="submit" name="reenviar" value="1" variant="outline" disabled={pendiente}>{pendiente ? 'Enviando…' : 'Reenviar código'}</Button>
+      <Button type="submit" name="reenviar" value="1" formNoValidate variant="outline" disabled={pendiente}>{pendiente ? 'Enviando…' : 'Reenviar código'}</Button>
       <p className="text-xs text-muted-foreground">El código vence en 15 minutos. Solicita otro código si venció.</p>
     </> : <>
       <Campo etiqueta="Correo electrónico" name="email" type="email" autoComplete="email" required defaultValue={estado.valores?.email} error={estado.errores?.email}/>

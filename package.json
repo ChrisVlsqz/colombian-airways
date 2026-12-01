@@ -7,6 +7,7 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
+    "seed:red-aerea": "tsx scripts/poblar-red-aerea.ts",
     "test": "tsx --test tests/iteraciones-2-3.test.ts"
   },
   "dependencies": {

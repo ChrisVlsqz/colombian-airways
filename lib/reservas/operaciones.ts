@@ -1,10 +1,10 @@
 import 'server-only'
 
-import { randomInt } from 'node:crypto'
-import { and, asc, count, eq, gt, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm'
+import { randomInt, randomUUID } from 'node:crypto'
+import { and, asc, count, eq, gt, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/lib/db'
-import { carrito, ciudad, itemCarrito, noticia, pasajero, promocion, reservaCompra, tiquete, vuelo } from '@/lib/db/schema'
+import { ciudad, itinerario, itinerarioSegmento, noticia, parametroSistema, pasajero, promocion, reservaCompra, rutaAerea, tiquete, vuelo } from '@/lib/db/schema'
 import { convertirHoraLocalAInstante } from '@/lib/vuelos'
 import { grupoTieneMenoresSinAdulto, operacionSchema, type OperacionInput, type ViajeroInput } from '@/lib/reservas/reglas'
 
@@ -21,7 +21,8 @@ export type VueloOperacion = {
 export async function obtenerVuelosBloqueados(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], ids: number[]): Promise<VueloOperacion[]> {
   const destino = alias(ciudad, 'destino_operacion')
   const rows = await tx.select({ vuelo, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria, origen: ciudad.nombre, destino: destino.nombre })
-    .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
+    .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
+    .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
     .where(inArray(vuelo.idVuelo, [...new Set(ids)])).orderBy(asc(vuelo.idVuelo)).for('update')
   if (rows.length !== new Set(ids).size) throw new Error('No encontramos uno de los vuelos seleccionados.')
   for (const row of rows) {
@@ -31,15 +32,32 @@ export async function obtenerVuelosBloqueados(tx: Parameters<Parameters<typeof d
   return rows
 }
 
-export function validarTrayecto(data: OperacionInput, flights: VueloOperacion[]) {
-  const ida = flights.find((row) => row.vuelo.idVuelo === data.vueloId)
+export async function validarTrayecto(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], data: OperacionInput, flights: VueloOperacion[]) {
+  const idaIds = data.segmentoIds ?? [data.vueloId]
+  const ida = flights.find((row) => row.vuelo.idVuelo === idaIds[0])
   if (!ida) throw new Error('No encontramos el vuelo de ida.')
+  const minimumRow = await tx.select({ value: parametroSistema.valor }).from(parametroSistema).where(eq(parametroSistema.clave, 'TIEMPO_MINIMO_ESCALA_MINUTOS')).limit(1)
+  const maximumRow = await tx.select({ value: parametroSistema.valor }).from(parametroSistema).where(eq(parametroSistema.clave, 'TIEMPO_MAXIMO_ESCALA_MINUTOS')).limit(1)
+  const minConnection = Number(minimumRow[0]?.value ?? 60)
+  const maxConnection = Number(maximumRow[0]?.value ?? 360)
+  const orderedOutbound = idaIds.map((id) => flights.find((row) => row.vuelo.idVuelo === id)).filter((row): row is VueloOperacion => Boolean(row))
+  if (orderedOutbound.length !== idaIds.length) throw new Error('No encontramos todos los vuelos del itinerario.')
+  for (let index = 1; index < orderedOutbound.length; index++) {
+    const previous = orderedOutbound[index - 1]
+    const next = orderedOutbound[index]
+    if (previous.vuelo.idCiudadDestino !== next.vuelo.idCiudadOrigen) throw new Error('Los vuelos seleccionados no conectan en la misma ciudad.')
+    const arrival = convertirHoraLocalAInstante(`${previous.vuelo.fechaLlegada}T${previous.vuelo.horaLlegada.slice(0, 5)}`, previous.zonaDestino)
+    const departure = convertirHoraLocalAInstante(`${next.vuelo.fechaSalida}T${next.vuelo.horaSalida.slice(0, 5)}`, next.zonaOrigen)
+    const wait = (departure.getTime() - arrival.getTime()) / 60_000
+    if (wait < minConnection || wait > maxConnection) throw new Error(`La conexión debe durar entre ${minConnection} y ${maxConnection} minutos.`)
+  }
   if (data.tipoTrayecto === 'COMPLETO') {
     const regreso = flights.find((row) => row.vuelo.idVuelo === data.regresoId)
-    if (!regreso || regreso.vuelo.idCiudadOrigen !== ida.vuelo.idCiudadDestino || regreso.vuelo.idCiudadDestino !== ida.vuelo.idCiudadOrigen) {
+    const end = orderedOutbound.at(-1)!
+    if (!regreso || regreso.vuelo.idCiudadOrigen !== end.vuelo.idCiudadDestino || regreso.vuelo.idCiudadDestino !== ida.vuelo.idCiudadOrigen) {
       throw new Error('El vuelo de regreso debe realizar la ruta inversa.')
     }
-    const arrival = convertirHoraLocalAInstante(`${ida.vuelo.fechaLlegada}T${ida.vuelo.horaLlegada.slice(0, 5)}`, ida.zonaDestino)
+    const arrival = convertirHoraLocalAInstante(`${end.vuelo.fechaLlegada}T${end.vuelo.horaLlegada.slice(0, 5)}`, end.zonaDestino)
     const returnDeparture = convertirHoraLocalAInstante(`${regreso.vuelo.fechaSalida}T${regreso.vuelo.horaSalida.slice(0, 5)}`, regreso.zonaOrigen)
     if (returnDeparture <= arrival) throw new Error('El vuelo de regreso debe salir después de la llegada del vuelo de ida.')
   }
@@ -72,7 +90,6 @@ export async function validarConteosYDuplicados(
   flights: VueloOperacion[],
   clase: 'PRIMERA' | 'ECONOMICA',
   passengerIds: number[],
-  excludingCartId: number | null,
 ) {
   // Serializa las operaciones del mismo viajero incluso cuando ocurren en vuelos distintos.
   await tx.select({ id: pasajero.idPasajero }).from(pasajero)
@@ -123,18 +140,14 @@ export async function validarConteosYDuplicados(
   for (const { vuelo: flight } of flights) {
     const capacity = clase === 'PRIMERA' ? flight.capacidadPrimera : flight.capacidadEconomica
     const [active] = await tx.select({ value: count() }).from(tiquete).where(and(eq(tiquete.vueloId, flight.idVuelo), eq(tiquete.clase, clase), eq(tiquete.estado, 'ACTIVO')))
-    const holdsQuery = await tx.select({ value: count() }).from(itemCarrito).innerJoin(carrito, eq(carrito.idCarrito, itemCarrito.carritoId))
-      .where(and(eq(itemCarrito.vueloId, flight.idVuelo), eq(itemCarrito.clase, clase), eq(carrito.estado, 'EN_CURSO'), gt(carrito.retencionHasta, new Date()), excludingCartId ? ne(carrito.idCarrito, excludingCartId) : sql`true`))
-    if (Number(active.value) + Number(holdsQuery[0]?.value ?? 0) + passengerIds.length > capacity) {
+    if (Number(active.value) + passengerIds.length > capacity) {
       throw new Error(`No hay cupos suficientes en ${clase === 'PRIMERA' ? 'primera clase' : 'económica'} para ${flight.codigoVuelo}.`)
     }
 
     const alreadyForCustomer = await tx.select({ value: count() }).from(tiquete).innerJoin(reservaCompra, eq(reservaCompra.idReservaCompra, tiquete.reservaCompraId))
       .where(and(eq(tiquete.vueloId, flight.idVuelo), eq(tiquete.estado, 'ACTIVO'), eq(reservaCompra.clienteId, userId)))
-    const ownHolds = await tx.select({ value: count() }).from(itemCarrito).innerJoin(carrito, eq(carrito.idCarrito, itemCarrito.carritoId))
-      .where(and(eq(itemCarrito.vueloId, flight.idVuelo), eq(carrito.userId, userId), eq(carrito.estado, 'EN_CURSO'), gt(carrito.retencionHasta, new Date()), excludingCartId ? ne(carrito.idCarrito, excludingCartId) : sql`true`))
-    if (Number(alreadyForCustomer[0]?.value ?? 0) + Number(ownHolds[0]?.value ?? 0) + passengerIds.length > 5) {
-      throw new Error(`El máximo es 5 tiquetes por vuelo. Aún puedes agregar ${Math.max(0, 5 - Number(alreadyForCustomer[0]?.value ?? 0) - Number(ownHolds[0]?.value ?? 0))} en ${flight.codigoVuelo}.`)
+    if (Number(alreadyForCustomer[0]?.value ?? 0) + passengerIds.length > 5) {
+      throw new Error(`El máximo es 5 tiquetes por vuelo. Aún puedes agregar ${Math.max(0, 5 - Number(alreadyForCustomer[0]?.value ?? 0))} en ${flight.codigoVuelo}.`)
     }
 
     const duplicates = await tx.select({ id: tiquete.idTiquete }).from(tiquete)
@@ -181,4 +194,68 @@ export async function liberarCuposPromocion(tx: Parameters<Parameters<typeof db.
   const promoCounts = await tx.select({ id: tiquete.promocionId, total: count() }).from(tiquete)
     .where(and(eq(tiquete.reservaCompraId, reservationId), sql`${tiquete.promocionId} IS NOT NULL`)).groupBy(tiquete.promocionId)
   for (const row of promoCounts) if (row.id) await tx.update(promocion).set({ cuposDisponibles: sql`LEAST(${promocion.cuposCubiertos}, ${promocion.cuposDisponibles} + ${row.total})` }).where(eq(promocion.idPromocion, row.id))
+}
+
+/** Creates the persisted reservation after an authenticated customer confirms the temporary intent. */
+export async function crearReservaPersistida(userId: string, data: OperacionInput) {
+  return db.transaction(async (tx) => {
+    const idaIds = data.segmentoIds ?? [data.vueloId]
+    const legs = [
+      ...idaIds.map((id, index) => ({ id, tramo: 'IDA' as const, secuencia: index + 1 })),
+      ...(data.tipoTrayecto === 'COMPLETO' ? [{ id: data.regresoId!, tramo: 'REGRESO' as const, secuencia: 1 }] : []),
+    ]
+    const flightRows = await obtenerVuelosBloqueados(tx, legs.map((leg) => leg.id))
+    await validarTrayecto(tx, data, flightRows)
+    const passengerIds = await registrarPasajeros(tx, userId, data.viajeros)
+    await validarConteosYDuplicados(tx, userId, flightRows, data.clase, passengerIds)
+
+    const start = flightRows.find((row) => row.vuelo.idVuelo === data.vueloId)!
+    const departure = convertirHoraLocalAInstante(`${start.vuelo.fechaSalida}T${start.vuelo.horaSalida.slice(0, 5)}`, start.zonaOrigen)
+    const expiresAt = new Date(Math.min(Date.now() + 24 * 60 * 60 * 1000, departure.getTime() - 60 * 60 * 1000))
+    if (expiresAt <= new Date()) throw new Error('El vuelo sale en menos de una hora y ya no admite reservas.')
+
+    const fares = []
+    for (const leg of legs) {
+      const flight = flightRows.find((row) => row.vuelo.idVuelo === leg.id)!
+      const fare = await validarYObtenerTarifa(tx, flight, data.clase, leg.id === data.vueloId ? data.promoId : undefined)
+      fares.push({ leg, flight, fare })
+    }
+    const total = fares.reduce((sum, row) => sum + row.fare.valor * passengerIds.length, 0)
+    const reservationCode = `SGTA-RSV-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`
+    const [reservation] = await tx.insert(reservaCompra).values({
+      codigoReserva: reservationCode,
+      clienteId: userId,
+      tipo: 'RESERVA',
+      tipoTrayecto: data.tipoTrayecto,
+      estado: 'VIGENTE',
+      venceEn: expiresAt,
+      valorTotal: total.toFixed(2),
+    }).returning({ id: reservaCompra.idReservaCompra, codigo: reservaCompra.codigoReserva })
+
+    for (const direction of ['IDA', 'REGRESO'] as const) {
+      const directionLegs = legs.filter((leg) => leg.tramo === direction)
+      if (!directionLegs.length) continue
+      const firstFlight = flightRows.find((row) => row.vuelo.idVuelo === directionLegs[0].id)!
+      const lastFlight = flightRows.find((row) => row.vuelo.idVuelo === directionLegs.at(-1)!.id)!
+      const [savedItinerary] = await tx.insert(itinerario).values({ reservaCompraId: reservation.id, tramo: direction, origenId: firstFlight.vuelo.idCiudadOrigen, destinoId: lastFlight.vuelo.idCiudadDestino }).returning({ id: itinerario.idItinerario })
+      await tx.insert(itinerarioSegmento).values(directionLegs.map((leg) => ({ itinerarioId: savedItinerary.id, vueloId: leg.id, secuencia: leg.secuencia })))
+    }
+
+    for (const row of fares) {
+      const seats = await asignarSillas(tx, row.flight, data.clase, passengerIds)
+      await tx.insert(tiquete).values(passengerIds.map((passengerId, index) => ({
+        reservaCompraId: reservation.id,
+        pasajeroId: passengerId,
+        vueloId: row.flight.vuelo.idVuelo,
+        tramo: row.leg.tramo,
+        clase: data.clase,
+        numeroSilla: seats[index],
+        estado: 'ACTIVO',
+        valorPagado: row.fare.valor.toFixed(2),
+        promocionId: row.fare.promocionId,
+      })))
+      if (row.fare.promocionId) await reducirCuposPromocion(tx, row.fare.promocionId, passengerIds.length)
+    }
+    return reservation
+  })
 }

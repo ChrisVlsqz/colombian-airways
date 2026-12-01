@@ -21,7 +21,7 @@ export default async function EditarVueloPage({ params }: { params: Promise<{ id
   const ciudades = (await listaCiudadesActivas()).map((c) => ({
     idCiudad: c.idCiudad, nombre: c.nombre, pais: c.pais, zonaHoraria: c.zonaHoraria,
     esCapitalNacional: c.esCapitalNacional, esOrigenInternacional: c.esOrigenInternacional,
-    esDestinoInternacional: c.esDestinoInternacional,
+    esDestinoInternacional: c.esDestinoInternacional, categoriaConectividad: c.categoriaConectividad as 'HUB_NACIONAL' | 'HUB_INTERNACIONAL' | 'IMPORTANTE_TURISTICA' | 'SECUNDARIA' | 'INTERNACIONAL',
   }))
   return <PageShell titulo={`Editar ${fila.vuelo.codigoVuelo}`} descripcion={`Ruta desde ${fila.nombreOrigen}. Solo se pueden editar vuelos programados y futuros.`}>
     <Panel className="flex flex-col gap-5"><ProgramarVueloForm ciudades={ciudades} initial={fila.vuelo} /><Link href="/admin/vuelos" className="text-sm text-primary underline">Volver a vuelos</Link></Panel>

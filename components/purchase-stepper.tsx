@@ -1,4 +1,4 @@
-const STEPS = ['Vuelo', 'Viajeros', 'Carrito', 'Pago', 'Confirmación'] as const
+const STEPS = ['Vuelo', 'Viajeros', 'Reserva', 'Pago', 'Confirmación'] as const
 
 export function PurchaseStepper({ current }: { current: 1 | 2 | 3 | 4 | 5 }) {
   return (

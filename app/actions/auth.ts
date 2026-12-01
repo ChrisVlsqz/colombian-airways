@@ -27,7 +27,8 @@ import {
   PoliticaContrasena,
 } from '@/lib/validacion'
 import { crearOtp, eliminarOtp, enviarOtp, nuevoRetoOtp, verificarOtp } from '@/lib/otp'
-import { tieneIntencionReserva, vincularSesionVisitante } from '@/lib/visitor-session'
+import { limpiarEstadoVisitante, obtenerReservaPendiente, tieneIntencionReserva, vincularSesionVisitante } from '@/lib/visitor-session'
+import { crearReservaPersistida } from '@/lib/reservas/operaciones'
 
 export async function buscarDuplicados(datos: {
   email: string
@@ -344,6 +345,17 @@ export async function iniciarSesion(
       .where(eq(perfil.userId, userId))
       .limit(1)
     return { success: true, redirectTo: p?.completo ? '/admin/dashboard' : '/perfil?completar=1' }
+  }
+  const pendiente = datos?.role === 'cliente' ? await obtenerReservaPendiente() : null
+  if (pendiente) {
+    try {
+      const reserva = await crearReservaPersistida(userId, pendiente)
+      try { await limpiarEstadoVisitante() } catch (error) { console.error('No se pudo limpiar la reserva temporal ya procesada', error) }
+      return { success: true, redirectTo: `/reservar/confirmacion?reservaId=${reserva.id}` }
+    } catch (error) {
+      const mensaje = error instanceof Error ? error.message : 'No pudimos confirmar la reserva. Revisa los datos e inténtalo nuevamente.'
+      return { success: true, redirectTo: `/reservar/${pendiente.vueloId}?error=${encodeURIComponent(mensaje)}` }
+    }
   }
   return { success: true, redirectTo: '/' }
 }

@@ -9,8 +9,8 @@ import { obtenerUsuarioActual } from '@/lib/session'
 /** HU-33: suscribirse o cancelar la suscripción al feed de noticias. */
 export async function cambiarSuscripcion(activar: boolean) {
   const sesion = await obtenerUsuarioActual()
-  if (!sesion || (sesion.rol !== 'cliente' && sesion.rol !== 'administrador')) {
-    return { ok: false, mensaje: 'Inicia sesión para gestionar tu suscripción.' }
+  if (!sesion || sesion.rol !== 'cliente') {
+    return { ok: false, mensaje: 'Inicia sesión como cliente para gestionar tu suscripción.' }
   }
 
   const ahora = new Date()
@@ -31,6 +31,8 @@ export async function cambiarSuscripcion(activar: boolean) {
 
   await registrarActividad(sesion.id, activar ? 'SUSCRIPCION_NOTICIAS' : 'CANCELAR_SUSCRIPCION')
   revalidatePath('/noticias')
+  revalidatePath('/noticias/promociones')
+  revalidatePath('/configuracion/preferencias')
   return {
     ok: true,
     mensaje: activar

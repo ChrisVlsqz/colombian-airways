@@ -16,7 +16,7 @@ export default async function VuelosPage() {
   ])
   const ciudades: CiudadRuta[] = rows.map((row) => ({
     idCiudad: row.idCiudad, nombre: row.nombre, pais: row.pais, zonaHoraria: row.zonaHoraria,
-    esCapitalNacional: row.esCapitalNacional, esOrigenInternacional: row.esOrigenInternacional, esDestinoInternacional: row.esDestinoInternacional,
+    esCapitalNacional: row.esCapitalNacional, esOrigenInternacional: row.esOrigenInternacional, esDestinoInternacional: row.esDestinoInternacional, categoriaConectividad: row.categoriaConectividad as CiudadRuta['categoriaConectividad'],
   }))
   return <FlightSearch ciudades={ciudades} fechaMinima={fechaHoyEnBogota()} initialResult={initialResult} />
 }

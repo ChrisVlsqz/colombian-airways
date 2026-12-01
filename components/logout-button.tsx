@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cerrarSesion } from '@/app/actions/auth'
 
-export function LogoutButton() {
+export function LogoutButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const [abierto, setAbierto] = useState(false)
   const [pendiente, startTransition] = useTransition()
 
@@ -23,13 +23,14 @@ export function LogoutButton() {
     <>
       <Button
         variant="ghost"
-        size="lg"
+        size={iconOnly ? 'icon' : 'lg'}
         onClick={() => setAbierto(true)}
+        aria-label={iconOnly ? 'Cerrar sesión' : undefined}
+        title={iconOnly ? 'Cerrar sesión' : undefined}
         className="text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
       >
         <LogOut aria-hidden="true" />
-        <span className="hidden sm:inline">Cerrar sesión</span>
-        <span className="sr-only sm:hidden">Cerrar sesión</span>
+        {!iconOnly && <span>Cerrar sesión</span>}
       </Button>
       <AlertDialog open={abierto} onOpenChange={setAbierto}>
         <AlertDialogContent>

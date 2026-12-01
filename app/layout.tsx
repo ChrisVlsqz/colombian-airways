@@ -7,8 +7,10 @@ import { InactivityWatcher } from '@/components/inactivity-watcher'
 import { obtenerUsuarioActual, tieneSesionInvalida } from '@/lib/session'
 import { InvalidSessionGuard } from '@/components/invalid-session-guard'
 import { TimeFormatProvider } from '@/components/time-format-provider'
+import { PublicSidebarShell } from '@/components/public-sidebar'
 import { VisitorSessionInit } from '@/components/visitor-session-init'
 import { MINUTOS_INACTIVIDAD_SESION } from '@/lib/auth'
+import { Chatbot } from '@/components/chatbot'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -47,7 +49,8 @@ export default async function RootLayout({
         <TimeFormatProvider>
           <SiteHeader usuario={usuario} />
           <VisitorSessionInit />
-          <div className="flex flex-1 flex-col">{children}</div>
+          <PublicSidebarShell usuario={usuario}>{children}</PublicSidebarShell>
+          <Chatbot />
           <SiteFooter />
           <InvalidSessionGuard invalid={sesionInvalida} />
           {usuario && <InactivityWatcher minutos={MINUTOS_INACTIVIDAD_SESION} />}

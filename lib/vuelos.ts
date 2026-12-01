@@ -10,7 +10,6 @@ export const esquemaProgramacionVuelo = z.object({
   duracionMinutos: z.coerce.number().int().positive('La duración debe ser mayor que cero.').max(2880, 'La duración no puede superar 48 horas.'),
   costoEconomica: z.coerce.number().finite().positive('El costo de clase económica debe ser mayor que cero.'),
   costoPrimera: z.coerce.number().finite().positive('El costo de primera clase debe ser mayor que cero.'),
-  imagen: z.union([z.literal(''), z.string().trim().max(2000).refine((value) => /^\/api\/uploads\/vuelos\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(value) || /^https?:\/\//i.test(value), 'Carga una imagen válida.')]).optional(),
 }).superRefine((datos, contexto) => {
   if (datos.tipo === 'INTERNACIONAL' && !datos.sentido) contexto.addIssue({ code: 'custom', path: ['sentido'], message: 'Selecciona el sentido del vuelo internacional.' })
   if (datos.costoPrimera < datos.costoEconomica) {
@@ -30,6 +29,7 @@ export type CiudadRuta = {
   esCapitalNacional: boolean
   esOrigenInternacional: boolean
   esDestinoInternacional: boolean
+  categoriaConectividad: 'HUB_NACIONAL' | 'HUB_INTERNACIONAL' | 'IMPORTANTE_TURISTICA' | 'SECUNDARIA' | 'INTERNACIONAL'
 }
 
 export function fechaHoyEnBogota(ahora = new Date()) {

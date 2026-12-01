@@ -9,7 +9,7 @@ import { obtenerUsuarioActual } from '@/lib/session'
 
 const importeSchema = z.number().finite().int().positive().max(100_000_000)
 export type MedioPago = 'SALDO' | 'TARJETA'
-export type DatosPago = { metodo: MedioPago; valor: number; tarjetaId?: number; referencia?: string }
+export type DatosPago = { metodo: MedioPago; valor: number; tarjetaId?: number; tarjetaExternaValidada?: boolean; referencia?: string }
 
 function nuevaReferencia(prefijo: string) {
   return `${prefijo}-${randomUUID()}`
@@ -43,15 +43,18 @@ export async function procesarPagoEnTransaccion(
 ) {
   const valor = importeSchema.parse(input.valor)
   if (input.metodo !== 'SALDO' && input.metodo !== 'TARJETA') throw new Error('Selecciona un medio de pago válido.')
-  if (input.metodo === 'TARJETA' && (!Number.isSafeInteger(input.tarjetaId) || !input.tarjetaId)) throw new Error('Selecciona una tarjeta registrada.')
+  if (input.metodo === 'TARJETA' && !input.tarjetaExternaValidada && (!Number.isSafeInteger(input.tarjetaId) || !input.tarjetaId)) throw new Error('Selecciona una tarjeta registrada.')
   const referencia = input.referencia?.trim() || nuevaReferencia('PAGO')
   if (!/^[A-Za-z0-9_-]{3,100}$/.test(referencia)) throw new Error('La referencia del pago no es válida.')
 
   const cuenta = await asegurarCuenta(tx, userId)
   let tarjetaId: number | null = null
   if (input.metodo === 'TARJETA') {
-    const card = await autorizarTarjeta(tx, userId, input.tarjetaId!)
-    tarjetaId = card.idTarjeta
+    if (input.tarjetaExternaValidada) tarjetaId = null
+    else {
+      const card = await autorizarTarjeta(tx, userId, input.tarjetaId!)
+      tarjetaId = card.idTarjeta
+    }
   } else {
     if (Number(cuenta.saldo) < valor) throw new Error('Saldo insuficiente. Agrega saldo o elige una tarjeta.')
     const [debited] = await tx.update(cuentaFinanciera).set({ saldo: sql`${cuentaFinanciera.saldo} - ${valor}` })

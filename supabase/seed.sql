@@ -47,3 +47,14 @@ ON CONFLICT (nombre) DO UPDATE SET
   es_capital_nacional = EXCLUDED.es_capital_nacional,
   es_origen_internacional = EXCLUDED.es_origen_internacional,
   es_destino_internacional = EXCLUDED.es_destino_internacional;
+
+-- La migración de conectividad agrega esta columna; mantener las categorías
+-- correctas también cuando el catálogo se repuebla después de migrar.
+UPDATE public.ciudad
+SET categoria_conectividad = CASE
+  WHEN nombre = 'Bogotá' AND pais = 'Colombia' THEN 'HUB_NACIONAL'
+  WHEN nombre = 'Medellín' AND pais = 'Colombia' THEN 'HUB_INTERNACIONAL'
+  WHEN pais = 'Colombia' AND nombre IN ('Cali', 'Barranquilla', 'Bucaramanga', 'Pereira', 'San Andrés', 'Cartagena', 'Santa Marta') THEN 'IMPORTANTE_TURISTICA'
+  WHEN pais = 'Colombia' THEN 'SECUNDARIA'
+  ELSE 'INTERNACIONAL'
+END;

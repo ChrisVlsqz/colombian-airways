@@ -1,14 +1,14 @@
 'use client'
 
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { TriangleAlert, Upload } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Campo } from '@/components/form-field'
 import { AlertaFormulario } from '@/components/form-field'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { actualizarImagenVuelo, aplicarPromocion, cancelarVuelo, desactivarPromocion, editarVuelo, programarVuelo, type ResultadoVuelos } from '@/app/actions/vuelos'
+import { aplicarPromocion, cancelarVuelo, desactivarPromocion, editarVuelo, programarVuelo, type ResultadoVuelos } from '@/app/actions/vuelos'
 import { convertirHoraLocalAInstante, convertirInstanteAHoraLocal, type CiudadRuta } from '@/lib/vuelos'
 import { formatDateTime, useTimeFormat } from '@/components/time-format-provider'
 
@@ -22,7 +22,6 @@ type VueloInicial = {
   duracionMinutos: number
   costoEconomica: string
   costoPrimera: string
-  imagen: string | null
   sentido?: 'IDA' | 'REGRESO'
 }
 
@@ -55,63 +54,6 @@ function useEnvioVuelo(action: (data: FormData) => Promise<ResultadoVuelos>) {
     await enviar(event.currentTarget)
   }
   return { formRef, handleSubmit, enviar, resultado, pendiente }
-}
-
-function ImagenVuelo({ inicial }: { inicial: string | null }) {
-  const [imagen, setImagen] = useState(inicial ?? '')
-  const [pendiente, setPendiente] = useState(false)
-  const [error, setError] = useState('')
-  async function seleccionar(event: ChangeEvent<HTMLInputElement>) {
-    const archivo = event.target.files?.[0]
-    if (!archivo) return
-    setError('')
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type) || archivo.size > 5 * 1024 * 1024) {
-      setError('Selecciona un archivo JPG, PNG o WEBP de máximo 5 MB.')
-      event.target.value = ''
-      return
-    }
-    setPendiente(true)
-    try {
-      const body = new FormData()
-      body.append('imagen', archivo)
-      const response = await fetch('/api/admin/vuelos/imagen', { method: 'POST', body })
-      const result = await response.json() as { success: boolean; path?: string; message?: string }
-      if (!response.ok || !result.success || !result.path) throw new Error(result.message || 'No fue posible subir la imagen.')
-      setImagen(result.path)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No fue posible subir la imagen.')
-    } finally { setPendiente(false) }
-  }
-  return <div className="flex flex-col gap-2 md:col-span-2">
-    <label htmlFor="imagen-vuelo" className="flex w-fit cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"><Upload aria-hidden="true" className="size-4" />{pendiente ? 'Subiendo imagen…' : 'Cargar imagen alusiva'}</label>
-    <input id="imagen-vuelo" type="file" accept="image/jpeg,image/png,image/webp" onChange={seleccionar} disabled={pendiente} className="sr-only" />
-    {imagen && <div className="flex items-center gap-3"><img src={imagen} alt="Vista previa de la imagen del vuelo" className="h-20 w-32 rounded-md object-cover" /><Button type="button" variant="ghost" size="sm" onClick={() => setImagen('')}>Quitar imagen</Button></div>}
-    <input type="hidden" name="imagen" value={imagen} />
-    <p className="text-xs text-muted-foreground">JPG, PNG o WEBP. Máximo 5 MB.</p>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-  </div>
-}
-
-export function ImagenVueloIndependiente({ idVuelo, inicial }: { idVuelo: number; inicial: string | null }) {
-  const [imagen, setImagen] = useState(inicial ?? '')
-  const [pendiente, setPendiente] = useState(false)
-  const [mensaje, setMensaje] = useState('')
-  async function cargar(event: ChangeEvent<HTMLInputElement>) {
-    const archivo = event.target.files?.[0]
-    if (!archivo) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type) || archivo.size > 5 * 1024 * 1024) { setMensaje('Selecciona JPG, PNG o WEBP de máximo 5 MB.'); event.target.value = ''; return }
-    setPendiente(true); setMensaje('')
-    try {
-      const body = new FormData(); body.append('imagen', archivo)
-      const response = await fetch('/api/admin/vuelos/imagen', { method: 'POST', body })
-      const uploaded = await response.json() as { success: boolean; path?: string; message?: string }
-      if (!response.ok || !uploaded.success || !uploaded.path) throw new Error(uploaded.message ?? 'No se pudo cargar la imagen.')
-      const saved = await actualizarImagenVuelo(idVuelo, uploaded.path)
-      if (!saved.success) throw new Error(saved.message)
-      setImagen(uploaded.path); setMensaje(saved.message)
-    } catch (error) { setMensaje(error instanceof Error ? error.message : 'No se pudo actualizar la imagen.') }
-    finally { setPendiente(false); event.target.value = '' }
-  }
-  return <div className="space-y-2 rounded-md border p-3"><label className="block text-xs font-medium">Actualizar solo imagen<input type="file" accept="image/jpeg,image/png,image/webp" onChange={cargar} disabled={pendiente} className="mt-1 block w-full text-xs" /></label>{imagen && <img src={imagen} alt="Imagen actual del vuelo" className="h-20 w-32 rounded-md object-cover" />}<p aria-live="polite" className="text-xs text-muted-foreground">{pendiente ? 'Guardando imagen…' : mensaje || 'JPG, PNG o WEBP · máximo 5 MB'}</p></div>
 }
 
 type PreviewState = { fecha: string; hora: string; duracion: string; origen: string; destino: string }
@@ -153,8 +95,10 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
   const [primeraManual, setPrimeraManual] = useState(precioInicialNoAutomatico)
   const date = initial?.fechaSalida ?? ''
   const time = initial?.horaSalida.slice(0, 5) ?? ''
-  const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : sentido === 'IDA' ? c.esOrigenInternacional : c.esDestinoInternacional)
-  const opcionesDestino = ciudades.filter((c) => tipo === 'NACIONAL' ? c.esCapitalNacional : sentido === 'IDA' ? c.esDestinoInternacional : c.esOrigenInternacional)
+  const hubs = (c: CiudadRuta) => c.categoriaConectividad === 'HUB_NACIONAL' || c.categoriaConectividad === 'HUB_INTERNACIONAL'
+  const exterior = (c: CiudadRuta) => c.categoriaConectividad === 'INTERNACIONAL'
+  const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.pais === 'Colombia' : sentido === 'IDA' ? hubs(c) : exterior(c))
+  const opcionesDestino = ciudades.filter((c) => tipo === 'NACIONAL' ? c.pais === 'Colombia' : sentido === 'IDA' ? exterior(c) : hubs(c))
 
   return <div className="grid gap-4 md:grid-cols-2">
     <label className="flex flex-col gap-1.5 text-sm font-medium">Tipo de vuelo
@@ -183,7 +127,6 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
       <Campo etiqueta="Costo primera clase (COP)" name="costoPrimera" type="number" min="1" step="0.01" required value={costoPrimera} onChange={(event) => { setCostoPrimera(event.target.value); setPrimeraManual(true) }} ayuda={!primeraManual ? 'Se calcula como 1,5 veces la tarifa económica hasta que lo modifiques.' : 'Tarifa manual. Puedes volver al cálculo automático.'} />
       {primeraManual && <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={() => { setPrimeraManual(false); setCostoPrimera(costoEconomica ? String(Number(costoEconomica) * 1.5) : '') }}>Restablecer cálculo automático</Button>}
     </div>
-    <ImagenVuelo inicial={initial?.imagen ?? null} />
     <VistaPreviaVuelo ciudades={ciudades} valores={preview} />
   </div>
 }

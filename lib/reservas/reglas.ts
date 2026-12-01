@@ -26,12 +26,18 @@ export type ViajeroInput = z.infer<typeof viajeroSchema>
 
 export const operacionSchema = z.object({
   vueloId: z.coerce.number().int().positive(),
+  segmentoIds: z.preprocess((value) => {
+    if (value === '' || value == null) return undefined
+    if (typeof value === 'string') { try { return JSON.parse(value) } catch { return value } }
+    return value
+  }, z.array(z.coerce.number().int().positive()).min(1).max(2).optional()),
   regresoId: z.preprocess((value) => value === '' || value == null ? undefined : value, z.coerce.number().int().positive().optional()),
   tipoTrayecto: z.enum(['UNICO', 'COMPLETO'], { message: 'Selecciona el tipo de trayecto.' }),
   clase: z.enum(['PRIMERA', 'ECONOMICA'], { message: 'Selecciona una clase válida.' }),
   promoId: z.preprocess((value) => value === '' || value == null ? undefined : value, z.coerce.number().int().positive().optional()),
   viajeros: z.array(viajeroSchema).min(1, 'Agrega al menos un viajero.').max(5, 'El máximo es 5 tiquetes por vuelo.'),
 }).superRefine((data, ctx) => {
+  if (data.segmentoIds && (data.segmentoIds[0] !== data.vueloId || new Set(data.segmentoIds).size !== data.segmentoIds.length)) ctx.addIssue({ code: 'custom', path: ['segmentoIds'], message: 'Los segmentos del itinerario no son válidos.' })
   if (data.tipoTrayecto === 'UNICO' && data.regresoId) ctx.addIssue({ code: 'custom', path: ['regresoId'], message: 'Elimina el vuelo de regreso o selecciona trayecto completo.' })
   if (data.tipoTrayecto === 'COMPLETO' && (!data.regresoId || data.regresoId === data.vueloId)) ctx.addIssue({ code: 'custom', path: ['regresoId'], message: 'Selecciona un vuelo de regreso válido.' })
   const seen = new Set<string>()

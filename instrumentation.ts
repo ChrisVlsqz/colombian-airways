@@ -12,16 +12,14 @@ export async function register() {
   const { archivarVuelosRealizados } = await import('@/lib/archivar-vuelos')
   if (!globalThis.__vuelosArchiverInterval) {
     globalThis.__vuelosArchiverInterval = setInterval(() => {
-      void archivarVuelosRealizados().catch((error) => console.error('Error en archivado local de vuelos', error))
+      void archivarVuelosRealizados().catch((error: unknown) => console.error('Error en archivado local de vuelos', error))
     }, 2 * 60 * 1000)
     globalThis.__vuelosArchiverInterval.unref?.()
   }
   if (!globalThis.__reservasCleanupInterval) {
-    const { liberarCarritosVencidos } = await import('@/app/actions/reservas')
     const { liberarReservasVencidas } = await import('@/lib/reservas/planificador')
     const cleanup = () => {
-      void liberarCarritosVencidos().catch((error) => console.error('Error liberando retenciones de carrito vencidas', error))
-      void liberarReservasVencidas().catch((error) => console.error('Error expirando reservas vencidas', error))
+      void liberarReservasVencidas().catch((error: unknown) => console.error('Error expirando reservas vencidas', error))
     }
     cleanup()
     globalThis.__reservasCleanupInterval = setInterval(() => {
@@ -31,9 +29,9 @@ export async function register() {
   }
   if (!globalThis.__reservasOutboxInterval) {
     const { procesarNotificacionesCompra } = await import('@/lib/reservas/outbox')
-    void procesarNotificacionesCompra().catch((error) => console.error('Error procesando correo transaccional', error))
+    void procesarNotificacionesCompra().catch((error: unknown) => console.error('Error procesando correo transaccional', error))
     globalThis.__reservasOutboxInterval = setInterval(() => {
-      void procesarNotificacionesCompra().catch((error) => console.error('Error procesando correo transaccional', error))
+      void procesarNotificacionesCompra().catch((error: unknown) => console.error('Error procesando correo transaccional', error))
     }, 60 * 1000)
     globalThis.__reservasOutboxInterval.unref?.()
   }

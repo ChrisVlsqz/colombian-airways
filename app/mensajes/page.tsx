@@ -24,7 +24,7 @@ export default async function MensajesPage() {
   return <PageShell titulo="Mensajes" descripcion="Escribe a nuestro equipo y consulta tus conversaciones.">
     <Panel className="flex flex-col gap-6"><div className="max-h-[28rem] space-y-3 overflow-y-auto" aria-live="polite">
       {rows.length ? rows.map(m => <article key={m.id} className={`max-w-[85%] rounded-xl p-4 ${m.remitenteId === usuario.id ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted'}`}>
-        {m.remitenteRol === 'administrador' && <p className="mb-1 text-xs font-semibold">Atendido por: {m.remitenteUsuario ?? m.remitenteNombre}</p>}
+        <p className="mb-1 text-xs font-semibold">{m.remitenteId === usuario.id ? `Tú · ${m.remitenteNombre}` : m.remitenteRol === 'administrador' ? `Administrador · ${m.remitenteUsuario ?? m.remitenteNombre}` : `Cliente · ${m.remitenteNombre}`}</p>
         <p className="whitespace-pre-wrap break-words">{m.texto}</p><time className="mt-2 block text-xs opacity-70"><FormattedTimestamp value={m.createdAt.toISOString()}/></time><span className="mt-1 block text-xs opacity-70">{m.remitenteId === usuario.id ? (m.leido ? 'Leído' : 'Enviado') : 'Recibido'}</span>
       </article>) : <p className="text-sm text-muted-foreground">Aún no tienes mensajes. Envíanos el primero.</p>}
     </div><MensajeForm/></Panel>

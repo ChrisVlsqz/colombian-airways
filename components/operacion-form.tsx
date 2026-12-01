@@ -3,11 +3,12 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { agregarAlCarrito, crearReserva } from '@/app/actions/reservas'
+import { crearReserva } from '@/app/actions/reservas'
 import { AlertaFormulario } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
 import { Campo } from '@/components/form-field'
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import type { OperacionInput } from '@/lib/reservas/reglas'
 
 type Genero = 'FEMENINO' | 'MASCULINO' | 'OTRO'
 type Viajero = {
@@ -22,7 +23,7 @@ type Viajero = {
   telefonoContacto: string
 }
 
-type Resultado = { success: boolean; message: string }
+type Resultado = { success: boolean; message: string; reservaId?: number; requiereAutenticacion?: boolean }
 
 const viajeroVacio: Viajero = {
   documento: '', nombres: '', apellidos: '', fechaNacimiento: '', genero: 'OTRO',
@@ -31,28 +32,32 @@ const viajeroVacio: Viajero = {
 
 export function OperacionForm({
   vueloId,
+  vueloIds = [vueloId],
   promoId,
   claseInicial,
-  accion,
   vuelo,
   returnOptions,
   datosCliente,
+  operacionInicial,
+  puedeAutocompletar = false,
 }: {
   vueloId: number
+  vueloIds?: number[]
   promoId?: number
   claseInicial: 'ECONOMICA' | 'PRIMERA'
-  accion: 'RESERVAR' | 'COMPRAR'
   vuelo: string
   returnOptions: { id: number; label: string }[]
   datosCliente: Viajero
+  operacionInicial?: OperacionInput
+  puedeAutocompletar?: boolean
 }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
   const perfilViajeroAnterior = useRef<Viajero | null>(null)
-  const [viajeros, setViajeros] = useState<Viajero[]>([{ ...viajeroVacio }])
+  const [viajeros, setViajeros] = useState<Viajero[]>(operacionInicial?.viajeros ?? [{ ...viajeroVacio }])
   const [soyViajero, setSoyViajero] = useState(false)
-  const [tipoTrayecto, setTipoTrayecto] = useState<'UNICO' | 'COMPLETO'>('UNICO')
-  const [clase, setClase] = useState<'ECONOMICA' | 'PRIMERA'>(claseInicial)
+  const [tipoTrayecto, setTipoTrayecto] = useState<'UNICO' | 'COMPLETO'>(operacionInicial?.tipoTrayecto ?? 'UNICO')
+  const [clase, setClase] = useState<'ECONOMICA' | 'PRIMERA'>(operacionInicial?.clase ?? claseInicial)
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [pendiente, setPendiente] = useState(false)
   const [alertaCritica, setAlertaCritica] = useState('')
@@ -80,6 +85,7 @@ export function OperacionForm({
     if (pendiente) return
     const form = new FormData(event.currentTarget)
     form.set('vueloId', String(vueloId))
+    if (vueloIds.length > 1) form.set('segmentoIds', JSON.stringify(vueloIds))
     form.set('tipoTrayecto', tipoTrayecto)
     form.set('clase', clase)
     form.set('viajeros', JSON.stringify(viajeros))
@@ -89,16 +95,21 @@ export function OperacionForm({
     setPendiente(true)
     setResultado(null)
     try {
-      const result = accion === 'COMPRAR' ? await agregarAlCarrito(form) : await crearReserva(form)
+      const result: Resultado = await crearReserva(form)
       setResultado(result)
+      if (result.success && result.requiereAutenticacion) {
+        toast.success(result.message)
+        router.push('/iniciar-sesion?continuar=1')
+        return
+      }
       if (!result.success) {
         toast.error(result.message)
         if (/menor|adulto/i.test(result.message)) setAlertaCritica(result.message)
         return
       }
       toast.success(result.message)
-      if (accion === 'COMPRAR') router.push('/carrito')
-      else router.push('/mis-compras-y-reservas')
+      if (result.reservaId) router.push(`/reservar/confirmacion?reservaId=${result.reservaId}&codigo=${encodeURIComponent(result.message.match(/SGTA-RSV-[A-Z0-9]+/)?.[0] ?? '')}`)
+      else router.push('/mis-reservas')
       router.refresh()
     } catch {
       const failure = { success: false, message: 'No fue posible completar la operación. Revisa los datos e inténtalo nuevamente.' }
@@ -112,6 +123,7 @@ export function OperacionForm({
   return <>
     <form ref={formRef} onSubmit={enviar} className="space-y-6" noValidate>
       <input type="hidden" name="vueloId" value={vueloId} />
+      {vueloIds.length > 1 && <input type="hidden" name="segmentoIds" value={JSON.stringify(vueloIds)} />}
       <input type="hidden" name="promoId" value={promoId ?? ''} />
       <input type="hidden" name="tipoTrayecto" value={tipoTrayecto} />
       <input type="hidden" name="clase" value={clase} />
@@ -122,10 +134,10 @@ export function OperacionForm({
           <h2 className="font-heading text-lg font-semibold">Datos de los viajeros</h2>
           <p className="text-sm text-muted-foreground">{vuelo} · Completa la información de cada pasajero.</p>
         </div>
-        <label className="flex w-fit items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium">
+        {puedeAutocompletar && <label className="flex w-fit items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium">
           <input type="checkbox" checked={soyViajero} onChange={(event) => cambiarAutocompletado(event.target.checked)} />
           Yo soy uno de los viajeros
-        </label>
+        </label>}
       </section>
 
       <fieldset className="space-y-3 rounded-xl border p-4">
@@ -134,7 +146,7 @@ export function OperacionForm({
           <label className="flex flex-col gap-1.5 text-sm font-medium">Trayecto
             <select value={tipoTrayecto} onChange={(event) => setTipoTrayecto(event.target.value as 'UNICO' | 'COMPLETO')} className="h-10 rounded-md border bg-background px-3">
               <option value="UNICO">Solo ida</option>
-              <option value="COMPLETO">Ida y regreso</option>
+              {returnOptions.length > 0 && <option value="COMPLETO">Ida y regreso</option>}
             </select>
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">Clase
@@ -145,7 +157,7 @@ export function OperacionForm({
           </label>
         </div>
         {tipoTrayecto === 'COMPLETO' && <label className="flex flex-col gap-1.5 text-sm font-medium">Vuelo de regreso
-          <select name="regresoId" required defaultValue="" className="h-10 rounded-md border bg-background px-3">
+          <select name="regresoId" required defaultValue={operacionInicial?.regresoId ? String(operacionInicial.regresoId) : ''} className="h-10 rounded-md border bg-background px-3">
             <option value="">Selecciona el vuelo de regreso</option>
             {returnOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
           </select>
@@ -178,7 +190,7 @@ export function OperacionForm({
       {resultado && !resultado.success && <AlertaFormulario tipo="error">{resultado.message}</AlertaFormulario>}
       <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
         <Button type="button" variant="outline" onClick={() => router.back()}>Cancelar</Button>
-        <Button type="submit" disabled={pendiente}>{pendiente ? 'Procesando…' : accion === 'COMPRAR' ? 'Agregar al carrito' : 'Confirmar reserva'}</Button>
+        <Button type="submit" disabled={pendiente}>{pendiente ? 'Procesando…' : 'Confirmar reserva'}</Button>
       </div>
     </form>
 

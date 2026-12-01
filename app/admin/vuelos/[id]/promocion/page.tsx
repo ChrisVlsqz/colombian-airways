@@ -9,7 +9,7 @@ import { ciudad, noticia, promocion, vuelo } from '@/lib/db/schema'
 import { requerirUsuario } from '@/lib/session'
 import { convertirHoraLocalAInstante, convertirInstanteAHoraLocal } from '@/lib/vuelos'
 import Link from 'next/link'
-import { buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Gestionar promoción del vuelo' }

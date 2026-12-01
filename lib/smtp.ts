@@ -1,6 +1,7 @@
 import net from 'node:net'
 import tls from 'node:tls'
 import type { Duplex } from 'node:stream'
+import { generarPasabordo } from '@/lib/pasabordo-pdf'
 
 type SmtpConfig = { host: string; port: number; user: string; pass: string }
 
@@ -205,4 +206,33 @@ export async function enviarNotificacionTransaccional(email: string, asunto: str
   const safeBody = escaparHtml(cuerpo).replace(/\n/g, '<br>')
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;color:#1b1d22"><div style="max-width:560px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#6f0303;color:#fff;padding:24px 32px;font-size:20px;font-weight:bold">Colombian Airways</div><div style="padding:32px"><h1 style="font-size:22px">${safeSubject}</h1><p>${safeBody}</p></div></div></body></html>`
   await enviarCorreo(email, asunto, cuerpo, html)
+}
+
+export async function enviarCorreoPasabordo(email: string, asunto: string, cuerpo: string, datos: { pasajero: string; documento: string; codigoReserva: string; codigoVuelo: string; origen: string; destino: string; salida: string; clase: string; silla: number }) {
+  const smtp = config()
+  let socket: Duplex
+  if (smtp.port === 465) {
+    socket = tls.connect({ host: smtp.host, port: smtp.port, servername: smtp.host, rejectUnauthorized: true })
+    await new Promise<void>((resolve, reject) => { socket.once('secureConnect', resolve); socket.once('error', reject) })
+  } else {
+    socket = net.connect({ host: smtp.host, port: smtp.port })
+    await new Promise<void>((resolve, reject) => { socket.once('connect', resolve); socket.once('error', reject) })
+  }
+  const session = new SmtpSession(socket)
+  try {
+    await session.greeting(); await session.command('EHLO colombianairways.local', [250])
+    if (smtp.port !== 465) { await session.command('STARTTLS', [220]); await session.upgrade(smtp.host); await session.command('EHLO colombianairways.local', [250]) }
+    await session.command('AUTH LOGIN', [334]); await session.command(Buffer.from(smtp.user).toString('base64'), [334]); await session.command(Buffer.from(smtp.pass).toString('base64'), [235])
+    await session.command(`MAIL FROM:<${smtp.user}>`, [250]); await session.command(`RCPT TO:<${email}>`, [250, 251]); await session.command('DATA', [354])
+    const boundary = `ca_${crypto.randomUUID().replaceAll('-', '')}`
+    const html = `<!doctype html><html><body style="font-family:Arial,sans-serif"><p>${escaparHtml(cuerpo).replace(/\n/g, '<br>')}</p></body></html>`
+    const pdf = generarPasabordo(datos)
+    const data = [
+      `From: ${encodeHeader('Colombian Airways')} <${smtp.user}>`, `To: <${email}>`, `Subject: ${encodeHeader(asunto)}`, 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${boundary}"`, '',
+      `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodeBody(html),
+      `--${boundary}`, `Content-Type: application/pdf; name="pasabordo-${datos.codigoVuelo}.pdf"`, `Content-Disposition: attachment; filename="pasabordo-${datos.codigoVuelo}.pdf"`, 'Content-Transfer-Encoding: base64', '', encodeBody(Buffer.from(pdf).toString('base64')),
+      `--${boundary}--`, '.',
+    ].join('\r\n')
+    await session.command(data, [250]); await session.command('QUIT', [221])
+  } finally { session.close() }
 }

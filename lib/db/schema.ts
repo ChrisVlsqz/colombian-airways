@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  AnyPgColumn,
   check,
   date,
   integer,
@@ -203,6 +204,8 @@ export const ciudad = pgTable('ciudad', {
   esCapitalNacional: boolean('es_capital_nacional').notNull().default(false),
   esOrigenInternacional: boolean('es_origen_internacional').notNull().default(false),
   esDestinoInternacional: boolean('es_destino_internacional').notNull().default(false),
+  categoriaConectividad: text('categoria_conectividad').notNull().default('SECUNDARIA'),
+  imagenUrl: text('imagen_url'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
 
@@ -216,6 +219,7 @@ export const sesionVisitante = pgTable('sesion_visitante', {
 
 export const vuelo = pgTable('vuelo', {
   idVuelo: serial('id').primaryKey(),
+  rutaId: integer('ruta_id').references(() => rutaAerea.idRuta),
   codigoVuelo: text('codigo_vuelo').notNull().unique(),
   idCiudadOrigen: integer('origen_id').notNull().references(() => ciudad.idCiudad),
   idCiudadDestino: integer('destino_id').notNull().references(() => ciudad.idCiudad),
@@ -235,6 +239,50 @@ export const vuelo = pgTable('vuelo', {
   archivadoEn: timestamp('fecha_archivo'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 })
+
+export const aeropuerto = pgTable('aeropuerto', {
+  idAeropuerto: serial('id').primaryKey(),
+  ciudadId: integer('ciudad_id').notNull().references(() => ciudad.idCiudad, { onDelete: 'cascade' }),
+  codigo: text('codigo').notNull().unique(),
+  nombre: text('nombre').notNull(),
+  zonaHoraria: text('zona_horaria_iana').notNull(),
+  principal: boolean('principal').notNull().default(true),
+  activo: boolean('activo').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
+export const rutaAerea = pgTable('ruta_aerea', {
+  idRuta: serial('id').primaryKey(),
+  origenId: integer('origen_id').notNull().references(() => ciudad.idCiudad),
+  destinoId: integer('destino_id').notNull().references(() => ciudad.idCiudad),
+  tipo: text('tipo').notNull(),
+  frecuenciaDiariaMinima: integer('frecuencia_diaria_minima').notNull(),
+  activa: boolean('activa').notNull().default(true),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('ruta_aerea_direccion_unique').on(table.origenId, table.destinoId),
+  index('ruta_aerea_destino_activa_idx').on(table.destinoId, table.activa),
+])
+
+export const itinerario = pgTable('itinerario', {
+  idItinerario: serial('id').primaryKey(),
+  reservaCompraId: integer('reserva_compra_id').notNull().references(() => reservaCompra.idReservaCompra, { onDelete: 'cascade' }),
+  tramo: text('tramo').notNull(),
+  origenId: integer('origen_id').notNull().references(() => ciudad.idCiudad),
+  destinoId: integer('destino_id').notNull().references(() => ciudad.idCiudad),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [uniqueIndex('itinerario_reserva_tramo_unique').on(table.reservaCompraId, table.tramo)])
+
+export const itinerarioSegmento = pgTable('itinerario_segmento', {
+  idSegmento: serial('id').primaryKey(),
+  itinerarioId: integer('itinerario_id').notNull().references(() => itinerario.idItinerario, { onDelete: 'cascade' }),
+  vueloId: integer('vuelo_id').notNull().references(() => vuelo.idVuelo),
+  secuencia: integer('secuencia').notNull(),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('itinerario_segmento_secuencia_unique').on(table.itinerarioId, table.secuencia),
+  index('itinerario_segmento_vuelo_idx').on(table.vueloId),
+])
 
 export const promocion = pgTable('promocion', {
   idPromocion: serial('id').primaryKey(),
@@ -267,24 +315,10 @@ export const busquedaRegistrada = pgTable('busqueda_registrada', {
   idCiudadOrigen: integer('origen_id').references(() => ciudad.idCiudad, { onDelete: 'set null' }),
   idCiudadDestino: integer('destino_id').references(() => ciudad.idCiudad, { onDelete: 'set null' }),
   fechaSalida: date('fecha_salida', { mode: 'string' }),
+  costoMinimo: numeric('costo_minimo'),
   costoMaximo: numeric('costo_maximo'),
   tipoVuelo: text('tipo_vuelo'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
-
-// Sincronizado con information_schema de Supabase (Iteración 3, HU-17/18/19/21/31).
-export const carrito = pgTable('carrito', {
-  idCarrito: serial('id').primaryKey(),
-  idSesion: text('sesion_visitante_id').references(() => sesionVisitante.idSesion, { onDelete: 'set null' }),
-  userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
-  accion: text('accion').notNull(),
-  tipoTrayecto: text('tipo_trayecto').notNull().default('UNICO'),
-  pasoActual: text('paso_actual').notNull().default('VUELO'),
-  estado: text('estado').notNull().default('PENDIENTE_AUTENTICACION'),
-  retencionHasta: timestamp('retencion_hasta'),
-  venceEn: timestamp('vence_en'),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-  updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
 
 export const pasajero = pgTable('pasajero', {
@@ -306,25 +340,16 @@ export const reservaCompra = pgTable('reserva_compra', {
   idReservaCompra: serial('id').primaryKey(),
   codigoReserva: text('codigo_reserva').notNull().unique(),
   clienteId: text('cliente_id').notNull().references(() => user.id),
-  carritoId: integer('carrito_id').references(() => carrito.idCarrito, { onDelete: 'set null' }),
   tipo: text('tipo').notNull(),
   tipoTrayecto: text('tipo_trayecto').notNull(),
   estado: text('estado').notNull().default('VIGENTE'),
   venceEn: timestamp('vence_en'),
   convertidaEn: timestamp('convertida_en'),
   valorTotal: numeric('valor_total').notNull(),
+  pagoId: integer('pago_id').references(() => pago.idPago, { onDelete: 'set null' }),
+  reemplazaReservaId: integer('reemplaza_reserva_id').references((): AnyPgColumn => reservaCompra.idReservaCompra, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
-
-export const itemCarrito = pgTable('item_carrito', {
-  idItem: serial('id').primaryKey(),
-  carritoId: integer('carrito_id').notNull().references(() => carrito.idCarrito, { onDelete: 'cascade' }),
-  vueloId: integer('vuelo_id').notNull().references(() => vuelo.idVuelo),
-  tramo: text('tramo').notNull().default('IDA'),
-  clase: text('clase').notNull(),
-  pasajeroId: integer('pasajero_id').references(() => pasajero.idPasajero, { onDelete: 'set null' }),
-  createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (table) => [index('reserva_compra_pago_id_idx').on(table.pagoId)])
 
 export const tiquete = pgTable('tiquete', {
   idTiquete: serial('id').primaryKey(),
@@ -338,6 +363,7 @@ export const tiquete = pgTable('tiquete', {
   cambiosSilla: integer('cambios_silla').notNull().default(0),
   estado: text('estado').notNull().default('ACTIVO'),
   checkinEn: timestamp('checkin_en'),
+  pdfPasabordo: text('pdf_pasabordo'),
   valorPagado: numeric('valor_pagado').notNull(),
   promocionId: integer('promocion_id').references(() => promocion.idPromocion, { onDelete: 'set null' }),
   tiqueteOrigenId: integer('tiquete_origen_id'),

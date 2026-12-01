@@ -1,29 +1,12 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useContext } from 'react'
 
 export type TimeFormat = '24h' | '12h'
-type TimeFormatContextValue = { format: TimeFormat; toggle: () => void }
-const TimeFormatContext = createContext<TimeFormatContextValue>({ format: '24h', toggle: () => {} })
-const STORAGE_KEY = 'colombian-airways:time-format'
+const TimeFormatContext = createContext<{ format: TimeFormat }>({ format: '24h' })
 
 export function TimeFormatProvider({ children }: { children: React.ReactNode }) {
-  const [format, setFormat] = useState<TimeFormat>('24h')
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY)
-      if (stored === '12h' || stored === '24h') setFormat(stored)
-    } catch { /* El formato predeterminado sigue disponible si el navegador bloquea localStorage. */ }
-  }, [])
-  const toggle = useCallback(() => {
-    setFormat((current) => {
-      const next = current === '24h' ? '12h' : '24h'
-      try { window.localStorage.setItem(STORAGE_KEY, next) } catch { /* La preferencia se conserva durante esta sesión. */ }
-      return next
-    })
-  }, [])
-  const value = useMemo(() => ({ format, toggle }), [format, toggle])
-  return <TimeFormatContext.Provider value={value}>{children}</TimeFormatContext.Provider>
+  return <TimeFormatContext.Provider value={{ format: '24h' }}>{children}</TimeFormatContext.Provider>
 }
 
 export function useTimeFormat() {

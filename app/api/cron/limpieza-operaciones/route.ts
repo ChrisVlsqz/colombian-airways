@@ -1,4 +1,3 @@
-import { liberarCarritosVencidos } from '@/app/actions/reservas'
 import { liberarReservasVencidas } from '@/lib/reservas/planificador'
 import { procesarNotificacionesCompra } from '@/lib/reservas/outbox'
 
@@ -12,8 +11,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const [, reservas] = await Promise.all([
-      liberarCarritosVencidos(),
+    const [reservas] = await Promise.all([
       liberarReservasVencidas(),
       procesarNotificacionesCompra(),
     ])

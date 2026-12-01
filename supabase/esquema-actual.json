@@ -1,0 +1,1639 @@
+{
+  "tablas": [
+    {
+      "nombre": "account",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "accountId",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "providerId",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "userId",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "accessToken",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "refreshToken",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "idToken",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "accessTokenExpiresAt",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "refreshTokenExpiresAt",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "scope",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "password",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "createdAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "updatedAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "auditoria_admin",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "administrador_id",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "administrador_nombre",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "administrador_correo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "accion",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "modulo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "entidad",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "registro_id",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "valores_anteriores",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "valores_nuevos",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "ip",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp with time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "busqueda_registrada",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "sesion_visitante_id",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": false,
+          "clave": true
+        },
+        {
+          "nombre": "origen_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "destino_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "fecha_salida",
+          "tipo": "date",
+          "requerido": false
+        },
+        {
+          "nombre": "costo_maximo",
+          "tipo": "numeric",
+          "requerido": false
+        },
+        {
+          "nombre": "tipo_vuelo",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "costo_minimo",
+          "tipo": "numeric",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "carrito",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "sesion_visitante_id",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": false,
+          "clave": true
+        },
+        {
+          "nombre": "accion",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "tipo_trayecto",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "paso_actual",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "estado",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "retencion_hasta",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "vence_en",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "updated_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "ciudad",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "nombre",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "pais",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "zona_horaria_iana",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "es_capital_nacional",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "es_origen_internacional",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "es_destino_internacional",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "imagen_url",
+          "tipo": "text",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "cuenta_financiera",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "saldo",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "intento_login",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "identificador",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "intentos",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "bloqueado_hasta",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "updated_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "mensaje",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "cliente_id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "remitente_id",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "destinatario_id",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "texto",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "leido",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "movimiento_financiero",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "cuenta_financiera_id",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "tipo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "valor",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "referencia",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "noticia",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "titulo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "contenido",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "tipo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "vuelo_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "promocion_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "activa",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "notificacion_correo",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "destinatario",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "asunto",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "cuerpo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "estado",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "intentos",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "pago",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "tarjeta_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "metodo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "valor",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "referencia",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "estado",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "parametro_sistema",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "clave",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "valor",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "descripcion",
+          "tipo": "text",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "pasajero",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "documento",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "nombres",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "apellidos",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "fecha_nacimiento",
+          "tipo": "date",
+          "requerido": true
+        },
+        {
+          "nombre": "genero",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "telefono",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "correo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "nombre_contacto",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "telefono_contacto",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": false,
+          "clave": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "perfil",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "numero_documento",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "nombres",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "apellidos",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "fecha_nacimiento",
+          "tipo": "date",
+          "requerido": false
+        },
+        {
+          "nombre": "direccion_adicional",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "genero",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "acepta_tratamiento_datos",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "registro_completo",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "updated_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "tipo_documento",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "pais_origen",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "departamento",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "municipio",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "tipo_via",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "numero_via",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "complemento_via",
+          "tipo": "text",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "promocion",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "vuelo_id",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "valor_promocional",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "cupos_cubiertos",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "cupos_disponibles",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "fecha_expiracion",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "activa",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "registro_actividad",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": false,
+          "clave": true
+        },
+        {
+          "nombre": "accion",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "detalle",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "reserva_compra",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "codigo_reserva",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "cliente_id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "carrito_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "tipo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "tipo_trayecto",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "estado",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "vence_en",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "convertida_en",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "valor_total",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "pago_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "reemplaza_reserva_id",
+          "tipo": "integer",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "sesion_visitante",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "token",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": false,
+          "clave": true
+        },
+        {
+          "nombre": "expires_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "session",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "expiresAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "token",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "createdAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "updatedAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "ipAddress",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "userAgent",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "userId",
+          "tipo": "text",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "suscripcion_noticias",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "activa",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "suscrito_en",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "cancelado_en",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "tarjeta",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "user_id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "tipo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "titular",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "ultimos_cuatro",
+          "tipo": "character varying",
+          "requerido": true
+        },
+        {
+          "nombre": "token_cifrado",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "mes_vencimiento",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "anio_vencimiento",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "updated_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "franquicia",
+          "tipo": "text",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "tiquete",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "reserva_compra_id",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "pasajero_id",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "vuelo_id",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "tramo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "clase",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "numero_silla",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "silla_confirmada",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "cambios_silla",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "estado",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "checkin_en",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "valor_pagado",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "promocion_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "tiquete_origen_id",
+          "tipo": "integer",
+          "requerido": false
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "pdf_pasabordo",
+          "tipo": "text",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "user",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "name",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "email",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "emailVerified",
+          "tipo": "boolean",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "image",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "createdAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "updatedAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "username",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "displayUsername",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "role",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "mustChangePassword",
+          "tipo": "boolean",
+          "requerido": true
+        },
+        {
+          "nombre": "active",
+          "tipo": "boolean",
+          "requerido": true
+        }
+      ]
+    },
+    {
+      "nombre": "verification",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "text",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "identifier",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "value",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "expiresAt",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "createdAt",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "updatedAt",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        }
+      ]
+    },
+    {
+      "nombre": "vuelo",
+      "tipo": "tabla",
+      "columnas": [
+        {
+          "nombre": "id",
+          "tipo": "integer",
+          "requerido": true,
+          "clave": true
+        },
+        {
+          "nombre": "codigo_vuelo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "origen_id",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "destino_id",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "fecha_salida",
+          "tipo": "date",
+          "requerido": true
+        },
+        {
+          "nombre": "hora_salida",
+          "tipo": "time without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "fecha_llegada",
+          "tipo": "date",
+          "requerido": true
+        },
+        {
+          "nombre": "hora_llegada",
+          "tipo": "time without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "tiempo_vuelo_minutos",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "costo_persona",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "tipo_vuelo",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "capacidad_primera",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "capacidad_economica",
+          "tipo": "integer",
+          "requerido": true
+        },
+        {
+          "nombre": "estado",
+          "tipo": "text",
+          "requerido": true
+        },
+        {
+          "nombre": "imagen_url",
+          "tipo": "text",
+          "requerido": false
+        },
+        {
+          "nombre": "fecha_archivo",
+          "tipo": "timestamp without time zone",
+          "requerido": false
+        },
+        {
+          "nombre": "created_at",
+          "tipo": "timestamp without time zone",
+          "requerido": true
+        },
+        {
+          "nombre": "costo_economica",
+          "tipo": "numeric",
+          "requerido": true
+        },
+        {
+          "nombre": "costo_primera",
+          "tipo": "numeric",
+          "requerido": true
+        }
+      ]
+    }
+  ],
+  "clavesForaneas": [
+    {
+      "table_name": "account",
+      "column_name": "userId",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "busqueda_registrada",
+      "column_name": "destino_id",
+      "referenced_table": "ciudad",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "busqueda_registrada",
+      "column_name": "origen_id",
+      "referenced_table": "ciudad",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "busqueda_registrada",
+      "column_name": "sesion_visitante_id",
+      "referenced_table": "sesion_visitante",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "busqueda_registrada",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "carrito",
+      "column_name": "sesion_visitante_id",
+      "referenced_table": "sesion_visitante",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "carrito",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "cuenta_financiera",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "mensaje",
+      "column_name": "cliente_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "mensaje",
+      "column_name": "destinatario_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "mensaje",
+      "column_name": "remitente_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "RESTRICT"
+    },
+    {
+      "table_name": "movimiento_financiero",
+      "column_name": "cuenta_financiera_id",
+      "referenced_table": "cuenta_financiera",
+      "referenced_column": "id",
+      "delete_rule": "RESTRICT"
+    },
+    {
+      "table_name": "noticia",
+      "column_name": "promocion_id",
+      "referenced_table": "promocion",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "noticia",
+      "column_name": "vuelo_id",
+      "referenced_table": "vuelo",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "pago",
+      "column_name": "tarjeta_id",
+      "referenced_table": "tarjeta",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "pago",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "RESTRICT"
+    },
+    {
+      "table_name": "pasajero",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "perfil",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "promocion",
+      "column_name": "vuelo_id",
+      "referenced_table": "vuelo",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "registro_actividad",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "reserva_compra",
+      "column_name": "carrito_id",
+      "referenced_table": "carrito",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "reserva_compra",
+      "column_name": "cliente_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "NO ACTION"
+    },
+    {
+      "table_name": "reserva_compra",
+      "column_name": "pago_id",
+      "referenced_table": "pago",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "reserva_compra",
+      "column_name": "reemplaza_reserva_id",
+      "referenced_table": "reserva_compra",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "sesion_visitante",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "SET NULL"
+    },
+    {
+      "table_name": "session",
+      "column_name": "userId",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "suscripcion_noticias",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "tarjeta",
+      "column_name": "user_id",
+      "referenced_table": "user",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "tiquete",
+      "column_name": "pasajero_id",
+      "referenced_table": "pasajero",
+      "referenced_column": "id",
+      "delete_rule": "NO ACTION"
+    },
+    {
+      "table_name": "tiquete",
+      "column_name": "promocion_id",
+      "referenced_table": "promocion",
+      "referenced_column": "id",
+      "delete_rule": "NO ACTION"
+    },
+    {
+      "table_name": "tiquete",
+      "column_name": "reserva_compra_id",
+      "referenced_table": "reserva_compra",
+      "referenced_column": "id",
+      "delete_rule": "CASCADE"
+    },
+    {
+      "table_name": "tiquete",
+      "column_name": "tiquete_origen_id",
+      "referenced_table": "tiquete",
+      "referenced_column": "id",
+      "delete_rule": "NO ACTION"
+    },
+    {
+      "table_name": "tiquete",
+      "column_name": "vuelo_id",
+      "referenced_table": "vuelo",
+      "referenced_column": "id",
+      "delete_rule": "NO ACTION"
+    },
+    {
+      "table_name": "vuelo",
+      "column_name": "destino_id",
+      "referenced_table": "ciudad",
+      "referenced_column": "id",
+      "delete_rule": "RESTRICT"
+    },
+    {
+      "table_name": "vuelo",
+      "column_name": "origen_id",
+      "referenced_table": "ciudad",
+      "referenced_column": "id",
+      "delete_rule": "RESTRICT"
+    }
+  ]
+}

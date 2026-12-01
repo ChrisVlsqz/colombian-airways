@@ -14,9 +14,12 @@ import {
   TicketCheck,
   UserRound,
 } from 'lucide-react'
-import { buttonVariants } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { DashboardShortcut } from '@/components/dashboard-shortcut'
 import { DashboardWelcome } from '@/components/dashboard-welcome'
+import { HomeRecommendedFlights, type HomeRecommendedFlight } from '@/components/home-recommended-flights'
+import { vuelosInicialesDisponibles } from '@/app/actions/busqueda'
+import { obtenerRecomendaciones } from '@/app/actions/reservas'
 import { obtenerUsuarioActual } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -49,10 +52,19 @@ export default async function InicioPage() {
   if (usuario?.rol === 'administrador') redirect('/admin/dashboard')
 
   if (usuario?.rol === 'cliente') {
+    const recomendacion = await obtenerRecomendaciones()
+    const vuelos: HomeRecommendedFlight[] = recomendacion.flights.slice(0, 4).map((flight) => ({
+      ...flight,
+      promotions: flight.promotions.flatMap((promo) =>
+        promo.className === 'PRIMERA_CLASE' || promo.className === 'CLASE_ECONOMICA'
+          ? [{ ...promo, className: promo.className }]
+          : [],
+      ),
+    }))
     const accesos = [
       { href: '/vuelos', icono: Plane, categoria: 'Explora', titulo: 'Buscar vuelos', detalle: 'Encuentra rutas y consulta las tarifas disponibles.' },
-      { href: '/mis-compras-y-reservas', icono: TicketCheck, categoria: 'Tus viajes', titulo: 'Mis tiquetes y reservas', detalle: 'Revisa los detalles y el estado de tus viajes.' },
-      { href: '/carrito', icono: ShoppingCart, categoria: 'Continúa', titulo: 'Mi carrito', detalle: 'Retoma la compra de los vuelos que seleccionaste.' },
+      { href: '/mis-vuelos', icono: TicketCheck, categoria: 'Tus viajes', titulo: 'Mis vuelos', detalle: 'Consulta los vuelos confirmados y pagados.' },
+      { href: '/mis-reservas', icono: ShoppingCart, categoria: 'Continúa', titulo: 'Mis reservas', detalle: 'Paga o administra las reservas vigentes.' },
       { href: '/gestion-financiera', icono: CreditCard, categoria: 'Tu cuenta', titulo: 'Gestión financiera', detalle: 'Consulta tu saldo, movimientos y tarjetas registradas.' },
     ]
     return (
@@ -62,22 +74,10 @@ export default async function InicioPage() {
           etiqueta="Tu espacio de viaje"
           descripcion="Qué bueno tenerte a bordo. Busca tu próximo destino y administra tus viajes, reservas y pagos desde un solo lugar."
           accionPrincipal={{ href: '/vuelos', label: 'Explorar vuelos' }}
-          accionSecundaria={{ href: '/mis-compras-y-reservas', label: 'Ver mis viajes' }}
-          resumen={
-            <aside className="rounded-2xl border border-white/20 bg-[#11151c]/70 p-5 shadow-2xl backdrop-blur-md sm:p-6" aria-label="Resumen de servicios para clientes">
-              <span className="flex size-11 items-center justify-center rounded-xl bg-white/10 text-white">
-                <Plane className="size-5" aria-hidden="true" />
-              </span>
-              <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-white/65">Todo para tu viaje</p>
-              <h2 className="mt-1 font-heading text-xl font-semibold">Organízalo a tu ritmo</h2>
-              <ul className="mt-4 space-y-3 text-sm text-white/80">
-                <li className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-white/80" />Encuentra vuelos y tarifas</li>
-                <li className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-white/80" />Consulta tus tiquetes y reservas</li>
-                <li className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-white/80" />Administra saldo y tarjetas</li>
-              </ul>
-            </aside>
-          }
+          accionSecundaria={{ href: '/mis-vuelos', label: 'Ver mis vuelos' }}
         />
+
+        <HomeRecommendedFlights flights={vuelos} cliente />
 
         <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:py-14">
           <section aria-labelledby="cliente-accesos">
@@ -114,6 +114,27 @@ export default async function InicioPage() {
       </main>
     )
   }
+
+  const resultadoVuelos = await vuelosInicialesDisponibles()
+  const vuelosVisitante: HomeRecommendedFlight[] = (resultadoVuelos.vuelos ?? []).map((flight) => ({
+    id: flight.id,
+    code: flight.codigo,
+    origin: flight.origen,
+    destination: flight.destino,
+    destinationImage: flight.imagenDestino,
+    date: flight.fechaSalida,
+    time: flight.horaSalida,
+    arrivalDate: flight.fechaLlegada,
+    arrivalTime: flight.horaLlegada,
+    duration: flight.duracion,
+    zoneOrigin: flight.zonaOrigen,
+    zoneDestination: flight.zonaDestino,
+    seatsFirst: flight.disponiblesPrimera,
+    seatsEconomy: flight.disponiblesEconomica,
+    priceFirst: Number(flight.costoPrimera),
+    priceEconomy: Number(flight.costoEconomica),
+    promotions: flight.promociones.map((promo) => ({ id: promo.id, className: promo.clase as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA', title: '', price: Number(promo.tarifa), seats: promo.cupos })),
+  })).sort((a, b) => Number(b.promotions.length > 0) - Number(a.promotions.length > 0)).slice(0, 4)
 
   return (
     <main>
@@ -172,6 +193,8 @@ export default async function InicioPage() {
           </div>
         </div>
       </section>
+
+      <HomeRecommendedFlights flights={vuelosVisitante} />
 
       <section className="mx-auto max-w-6xl px-4 py-16" aria-labelledby="servicios">
         <h2 id="servicios" className="font-heading text-2xl font-semibold md:text-3xl">
