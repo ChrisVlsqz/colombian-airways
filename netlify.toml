@@ -1,0 +1,7 @@
+[build]
+  command = "pnpm run build"
+
+# ROOT_ID is a non-sensitive account identifier (default: "root"), not a credential.
+# Keep Netlify secret scanning enabled for all other environment variables.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "ROOT_ID"
