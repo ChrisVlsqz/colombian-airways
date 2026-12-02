@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, ne } from 'drizzle-orm'
 import { PageShell, Panel } from '@/components/page-shell'
 import { MensajeForm } from '@/components/mensaje-form'
 import { requerirUsuario } from '@/lib/session'
@@ -20,7 +20,8 @@ export default async function MensajesPage() {
     createdAt: mensaje.createdAt,
     leido: mensaje.leido,
   }).from(mensaje).innerJoin(user, eq(user.id, mensaje.remitenteId))
-    .where(eq(mensaje.clienteId, usuario.id)).orderBy(asc(mensaje.createdAt))
+    .where(eq(mensaje.clienteId, usuario.id)).orderBy(desc(mensaje.createdAt)).limit(100)
+  rows.reverse()
   return <PageShell titulo="Mensajes" descripcion="Escribe a nuestro equipo y consulta tus conversaciones.">
     <Panel className="flex flex-col gap-6"><div className="max-h-[28rem] space-y-3 overflow-y-auto" aria-live="polite">
       {rows.length ? rows.map(m => <article key={m.id} className={`max-w-[85%] rounded-xl p-4 ${m.remitenteId === usuario.id ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted'}`}>

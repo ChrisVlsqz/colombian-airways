@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { and, asc, count, desc, eq, gte } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, sql } from 'drizzle-orm'
 import { MessageSquare, Newspaper, PlaneTakeoff } from 'lucide-react'
 import { DashboardShortcut } from '@/components/dashboard-shortcut'
 import { FlightTimeZones } from '@/components/flight-time-zones'
@@ -7,44 +7,36 @@ import { PageShell, Panel } from '@/components/page-shell'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { db } from '@/lib/db'
 import { ciudad, noticia, vuelo } from '@/lib/db/schema'
-import { convertirHoraLocalAInstante } from '@/lib/vuelos'
 import { cn } from '@/lib/utils'
 import { requerirUsuario } from '@/lib/session'
 
 export const metadata = { title: 'Panel de administración' }
 
-function hoyEnBogota() {
-  const values = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(new Date())
-  const value = (key: string) => values.find((part) => part.type === key)?.value ?? ''
-  return `${value('year')}-${value('month')}-${value('day')}`
-}
-
 export default async function AdminDashboardPage() {
   const usuario = await requerirUsuario(['administrador'])
   const destino = await import('drizzle-orm/pg-core').then(({ alias }) => alias(ciudad, 'dashboard_destino'))
-  const [flightRows, news, newsCount, scheduledCount] = await Promise.all([
+  // Las fechas y horas del vuelo se guardan en la zona local de origen.
+  // Convierte esa combinación a un instante para filtrar y ordenar en SQL,
+  // sin cargar todos los vuelos futuros en la memoria de la aplicación.
+  const departureInstant = sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`
+  const upcomingCriteria = and(eq(vuelo.estado, 'PROGRAMADO'), gt(departureInstant, sql`now()`))
+  const [upcoming, upcomingCount, news, newsCount, scheduledCount] = await Promise.all([
     db.select({ flight: vuelo, origin: ciudad.nombre, destination: destino.nombre, originZone: ciudad.zonaHoraria, destinationZone: destino.zonaHoraria })
       .from(vuelo)
       .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
       .innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
-      .where(and(eq(vuelo.estado, 'PROGRAMADO'), gte(vuelo.fechaSalida, hoyEnBogota())))
-      .orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)),
+      .where(upcomingCriteria)
+      .orderBy(asc(departureInstant))
+      .limit(5),
+    db.select({ total: count() }).from(vuelo)
+      .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
+      .where(upcomingCriteria),
     db.select({ id: noticia.idNoticia, title: noticia.titulo, createdAt: noticia.createdAt })
       .from(noticia).where(eq(noticia.activa, true)).orderBy(desc(noticia.createdAt)).limit(5),
     db.select({ total: count() }).from(noticia).where(eq(noticia.activa, true)),
     db.select({ total: count() }).from(vuelo).where(eq(vuelo.estado, 'PROGRAMADO')),
   ])
-  const now = new Date()
-  const upcomingFlights = flightRows.filter(({ flight, originZone }) => {
-    try {
-      return convertirHoraLocalAInstante(`${flight.fechaSalida}T${flight.horaSalida.slice(0, 5)}`, originZone) > now
-    } catch {
-      return false
-    }
-  })
-  const upcoming = upcomingFlights.slice(0, 5)
+  const upcomingFlightsCount = Number(upcomingCount[0]?.total ?? 0)
   const publishedNewsCount = newsCount[0]?.total ?? 0
 
   const shortcuts = [
@@ -56,7 +48,7 @@ export default async function AdminDashboardPage() {
   return <PageShell ancho="max-w-6xl" titulo="Panel de administración" descripcion={`Bienvenido, ${usuario.nombre.split(' ')[0]}. Resumen de la operación del sistema.`}>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Metric title="Vuelos programados" value={scheduledCount[0]?.total ?? 0} detail="Vuelos con operación pendiente" />
-        <Metric title="Próximos vuelos" value={upcomingFlights.length} detail="Salidas próximas según la hora local" />
+        <Metric title="Próximos vuelos" value={upcomingFlightsCount} detail="Salidas próximas según la hora local" />
         <Metric title="Noticias activas" value={publishedNewsCount} detail="Publicaciones vigentes" />
       </div>
       <div className="mt-8">
@@ -86,7 +78,7 @@ export default async function AdminDashboardPage() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 id="proximos-vuelos" className="font-heading text-xl font-semibold">Próximos vuelos</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{upcomingFlights.length} programado{upcomingFlights.length === 1 ? '' : 's'}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{upcomingFlightsCount} programado{upcomingFlightsCount === 1 ? '' : 's'}</p>
                 </div>
                 <Link href="/admin/vuelos" className={cn(buttonVariants({ variant: 'outline' }), 'shrink-0')}>Ver gestión</Link>
               </div>

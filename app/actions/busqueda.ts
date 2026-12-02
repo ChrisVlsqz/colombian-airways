@@ -63,11 +63,20 @@ async function buscarItinerarios(d: FiltrosBusqueda): Promise<ItinerarioEncontra
   const fromCity = alias(ciudad, 'itinerario_busqueda_origen')
   const toCity = alias(ciudad, 'itinerario_busqueda_destino')
   const date = d.fecha ?? fechaHoyEnBogota()
+  const hubIds = hubs.map((hub) => hub.id)
   const rows = await db.select({ flight: vuelo, originId: fromCity.idCiudad, destinationId: toCity.idCiudad, origin: fromCity.nombre, destination: toCity.nombre, image: toCity.imagenUrl, originZone: fromCity.zonaHoraria, destinationZone: toCity.zonaHoraria })
     .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
     .innerJoin(fromCity, eq(fromCity.idCiudad, vuelo.idCiudadOrigen)).innerJoin(toCity, eq(toCity.idCiudad, vuelo.idCiudadDestino))
-    .where(and(eq(vuelo.estado, 'PROGRAMADO'), eq(vuelo.fechaSalida, date), eq(rutaAerea.activa, true)))
-    .orderBy(asc(vuelo.horaSalida)).limit(2500)
+    .where(and(
+      eq(vuelo.estado, 'PROGRAMADO'),
+      eq(vuelo.fechaSalida, date),
+      eq(rutaAerea.activa, true),
+      or(
+        and(eq(vuelo.idCiudadOrigen, d.origenId), inArray(vuelo.idCiudadDestino, hubIds)),
+        and(inArray(vuelo.idCiudadOrigen, hubIds), eq(vuelo.idCiudadDestino, d.destinoId)),
+      ),
+    ))
+    .orderBy(asc(vuelo.horaSalida))
   const occupancy = await obtenerOcupacionVuelos(rows.map(({ flight }) => flight.idVuelo))
   const seatData = new Map<number, { first: number; economy: number; priceFirst: number; priceEconomy: number; departure: Date; arrival: Date }>()
   const segments: SegmentoProgramado[] = []

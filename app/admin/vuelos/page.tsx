@@ -7,13 +7,11 @@ import { buscarVuelosRealizados, conteosDeEdicionVuelos, listaCiudadesActivas, v
 import { cn } from '@/lib/utils'
 import { FlightTimeZones } from '@/components/flight-time-zones'
 import { VuelosSubtabs } from '@/components/vuelos-subtabs'
-import { archivarVuelosRealizados as sincronizarVuelos } from '@/lib/archivar-vuelos'
 
 export const metadata = { title: 'Administración de vuelos' }
 
 export default async function AdministrarVuelosPage({ searchParams }: { searchParams: Promise<{ codigo?: string; origen?: string; destino?: string; desde?: string; hasta?: string; estado?: string; tipo?: string; pagina?: string; vista?: string }> }) {
   await requerirUsuario(['administrador'])
-  await sincronizarVuelos()
   const filters = await searchParams
   const vista = ['programar', 'cancelados', 'programados', 'realizados'].includes(filters.vista ?? '') ? filters.vista as 'programar' | 'cancelados' | 'programados' | 'realizados' : 'programar'
   const [ciudades, page] = await Promise.all([vista === 'programar' ? listaCiudadesActivas() : Promise.resolve([]), vista === 'realizados' ? buscarVuelosRealizados(filters) : vuelosProgramados({ ...filters, estado: vista === 'cancelados' ? 'CANCELADO' : 'PROGRAMADO' })])

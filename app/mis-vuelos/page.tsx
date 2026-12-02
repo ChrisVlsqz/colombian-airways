@@ -1,4 +1,5 @@
-import { and, desc, eq } from 'drizzle-orm'
+import Link from 'next/link'
+import { and, count, desc, eq } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { PageShell, Panel } from '@/components/page-shell'
 import { FormattedFlightDateTime } from '@/components/formatted-flight-time'
@@ -11,16 +12,29 @@ import { obtenerAccionesTiquetesReserva } from '@/app/actions/reservas'
 
 export const metadata = { title: 'Mis vuelos' }
 
-export default async function MisVuelosPage() {
+export default async function MisVuelosPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   const user = await requerirUsuario(['cliente'])
+  const filters = await searchParams
+  const requestedPage = Math.max(1, Number.parseInt(filters.pagina ?? '1', 10) || 1)
   const origin = alias(ciudad, 'mis_vuelos_origen')
   const destination = alias(ciudad, 'mis_vuelos_destino')
-  const rows = await db.select({ purchaseId: reservaCompra.idReservaCompra, code: reservaCompra.codigoReserva, flight: vuelo.codigoVuelo, origin: origin.nombre, originImage: origin.imagenUrl, destination: destination.nombre, destinationImage: destination.imagenUrl, date: vuelo.fechaSalida, time: vuelo.horaSalida, ticket: tiquete.idTiquete, seat: tiquete.numeroSilla, className: tiquete.clase, passenger: pasajero.nombres, ticketState: tiquete.estado, tramo: tiquete.tramo })
+  const criteria = and(eq(reservaCompra.clienteId, user.id), eq(reservaCompra.tipo, 'COMPRA'), eq(reservaCompra.estado, 'PAGADA'))
+  const baseQuery = db.select({ purchaseId: reservaCompra.idReservaCompra, code: reservaCompra.codigoReserva, flight: vuelo.codigoVuelo, origin: origin.nombre, originImage: origin.imagenUrl, destination: destination.nombre, destinationImage: destination.imagenUrl, date: vuelo.fechaSalida, time: vuelo.horaSalida, ticket: tiquete.idTiquete, seat: tiquete.numeroSilla, className: tiquete.clase, passenger: pasajero.nombres, ticketState: tiquete.estado, tramo: tiquete.tramo })
     .from(reservaCompra).innerJoin(tiquete, eq(tiquete.reservaCompraId, reservaCompra.idReservaCompra)).innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId)).innerJoin(pasajero, eq(pasajero.idPasajero, tiquete.pasajeroId)).innerJoin(origin, eq(origin.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
-    .where(and(eq(reservaCompra.clienteId, user.id), eq(reservaCompra.tipo, 'COMPRA'), eq(reservaCompra.estado, 'PAGADA'))).orderBy(desc(vuelo.fechaSalida), desc(vuelo.horaSalida), desc(tiquete.idTiquete))
+    .where(criteria)
+  const [totalRows] = await db.select({ total: count() }).from(reservaCompra)
+    .innerJoin(tiquete, eq(tiquete.reservaCompraId, reservaCompra.idReservaCompra))
+    .where(criteria)
+  const total = Number(totalRows?.total ?? 0)
+  const porPagina = 50
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina))
+  const pagina = Math.min(requestedPage, totalPaginas)
+  const rows = await baseQuery.orderBy(desc(vuelo.fechaSalida), desc(vuelo.horaSalida), desc(tiquete.idTiquete))
+    .limit(porPagina).offset((pagina - 1) * porPagina)
   const purchaseIds = [...new Set(rows.map((row) => row.purchaseId))]
   const operations = new Map<number, Awaited<ReturnType<typeof obtenerAccionesTiquetesReserva>>>()
-  for (const id of purchaseIds) operations.set(id, await obtenerAccionesTiquetesReserva(id))
+  const purchaseOperations = await Promise.all(purchaseIds.map(async (id) => [id, await obtenerAccionesTiquetesReserva(id)] as const))
+  for (const [id, actions] of purchaseOperations) operations.set(id, actions)
   const firstTicketByPurchase = new Map<number, number>()
   for (const row of rows) if (!firstTicketByPurchase.has(row.purchaseId)) firstTicketByPurchase.set(row.purchaseId, row.ticket)
   return <PageShell titulo="Mis vuelos" descripcion="Vuelos confirmados y pagados, próximos o ya realizados." ancho="max-w-4xl">
@@ -43,5 +57,10 @@ export default async function MisVuelosPage() {
       {operations.get(r.purchaseId)?.find((item) => item.id === r.ticket) && <OperacionesTiquete item={operations.get(r.purchaseId)!.find((item) => item.id === r.ticket)!}/>}
       {firstTicketByPurchase.get(r.purchaseId) === r.ticket && <AccionesCompra id={r.purchaseId} canCancel={operations.get(r.purchaseId)?.every((item) => item.canCancel) ?? false} reason={operations.get(r.purchaseId)?.find((item) => !item.canCancel)?.cancellationReason}/>}
     </Panel>) : <Panel><p>Aún no tienes vuelos pagados.</p></Panel>}</div>
+    {total > porPagina && <nav aria-label="Paginación de mis vuelos" className="mt-5 flex items-center justify-between text-sm">
+      {pagina > 1 ? <Link className="text-primary underline" href={`/mis-vuelos?pagina=${pagina - 1}`}>Anteriores</Link> : <span/>}
+      <span>{total} vuelo(s) · página {pagina} de {totalPaginas}</span>
+      {pagina < totalPaginas ? <Link className="text-primary underline" href={`/mis-vuelos?pagina=${pagina + 1}`}>Siguientes</Link> : <span/>}
+    </nav>}
   </PageShell>
 }

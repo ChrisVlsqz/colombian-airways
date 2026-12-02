@@ -25,7 +25,7 @@ export default async function AdminMensajesPage({ searchParams }: { searchParams
   ])
   const seleccionado = lista.some(c => c.clienteId === filtros.cliente) ? filtros.cliente! : ''
   if (seleccionado) await db.update(mensaje).set({ leido:true }).where(and(eq(mensaje.clienteId, seleccionado), eq(mensaje.leido, false), ne(mensaje.remitenteId, admin.id)))
-  const conversacion = seleccionado ? await db.select({ id:mensaje.id, remitenteId:mensaje.remitenteId, remitenteRol:user.role, remitenteNombre:user.name, remitenteUsuario:user.displayUsername, texto:mensaje.texto, createdAt:mensaje.createdAt, leido:mensaje.leido }).from(mensaje).innerJoin(user,eq(user.id,mensaje.remitenteId)).where(eq(mensaje.clienteId,seleccionado)).orderBy(asc(mensaje.createdAt)) : []
+  const conversacion = seleccionado ? (await db.select({ id:mensaje.id, remitenteId:mensaje.remitenteId, remitenteRol:user.role, remitenteNombre:user.name, remitenteUsuario:user.displayUsername, texto:mensaje.texto, createdAt:mensaje.createdAt, leido:mensaje.leido }).from(mensaje).innerJoin(user,eq(user.id,mensaje.remitenteId)).where(eq(mensaje.clienteId,seleccionado)).orderBy(desc(mensaje.createdAt)).limit(100)).reverse() : []
   const mapaClientes = new Map(clientes.map(c => [c.id,c])), mapaNoLeidos = new Map(noLeidos.map(c => [c.id,Number(c.total)]))
   const query = new URLSearchParams(); if(q) query.set('q',q); query.set('pagina',String(paginaActual))
   return <PageShell titulo="Bandeja de mensajes" descripcion="Consulta y responde las conversaciones de los clientes." ancho="max-w-7xl">
