@@ -391,9 +391,9 @@ export async function vuelosProgramados(filters: { codigo?: string; origen?: str
     .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
     .innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
     .where(and(...condiciones))
-    .orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(50).offset((pagina - 1) * 50),
+    .orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(20).offset((pagina - 1) * 20),
     db.select({ total: count() }).from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino)).where(and(...condiciones))])
-  return { rows, total: Number(totalRows[0]?.total ?? 0), pagina, porPagina: 50 }
+  return { rows, total: Number(totalRows[0]?.total ?? 0), pagina, porPagina: 20 }
 }
 
 export async function conteosDeEdicionVuelos(idsVuelo: number[]) {
@@ -434,9 +434,9 @@ export async function buscarVuelosRealizados(filters: { codigo?: string; fecha?:
   const pagina = Math.max(1, Number.parseInt(filters.pagina ?? '1', 10) || 1)
   const [rows, totalRows] = await Promise.all([db.select({ vuelo, origen: ciudad.nombre, destino: destino.nombre, imagenDestino: destino.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
     .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
-    .where(and(...condiciones)).orderBy(desc(vuelo.archivadoEn), desc(vuelo.fechaSalida), desc(vuelo.horaSalida)).limit(50).offset((pagina - 1) * 50),
+    .where(and(...condiciones)).orderBy(desc(vuelo.archivadoEn), desc(vuelo.fechaSalida), desc(vuelo.horaSalida)).limit(20).offset((pagina - 1) * 20),
     db.select({ total: count() }).from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino)).where(and(...condiciones))])
-  return { rows, total: Number(totalRows[0]?.total ?? 0), pagina, porPagina: 50 }
+  return { rows, total: Number(totalRows[0]?.total ?? 0), pagina, porPagina: 20 }
 }
 
 export async function disponibilidadParaPromocion(idVuelo: number) {
