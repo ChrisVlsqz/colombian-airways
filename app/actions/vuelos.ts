@@ -390,11 +390,14 @@ export async function vuelosProgramados(filters: { codigo?: string; origen?: str
   if (['PROGRAMADO', 'CANCELADO'].includes(filters.estado ?? '')) condiciones.push(eq(vuelo.estado, filters.estado!))
   if (['NACIONAL', 'INTERNACIONAL'].includes(filters.tipo ?? '')) condiciones.push(eq(vuelo.tipo, filters.tipo!))
   const pagina = Math.max(1, Number.parseInt(filters.pagina ?? '1', 10) || 1)
+  const orden = filters.estado === 'CANCELADO'
+    ? [desc(vuelo.fechaSalida), desc(vuelo.horaSalida)]
+    : [asc(vuelo.fechaSalida), asc(vuelo.horaSalida)]
   const [rows, totalRows] = await Promise.all([db.select({ vuelo, origen: ciudad.nombre, destino: destino.nombre, imagenDestino: destino.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
     .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
     .innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
     .where(and(...condiciones))
-    .orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(20).offset((pagina - 1) * 20),
+    .orderBy(...orden).limit(20).offset((pagina - 1) * 20),
     db.select({ total: count() }).from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino)).where(and(...condiciones))])
   return { rows, total: Number(totalRows[0]?.total ?? 0), pagina, porPagina: 20 }
 }
@@ -437,7 +440,7 @@ export async function buscarVuelosRealizados(filters: { codigo?: string; fecha?:
   const pagina = Math.max(1, Number.parseInt(filters.pagina ?? '1', 10) || 1)
   const [rows, totalRows] = await Promise.all([db.select({ vuelo, origen: ciudad.nombre, destino: destino.nombre, imagenDestino: destino.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
     .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
-    .where(and(...condiciones)).orderBy(desc(vuelo.archivadoEn), desc(vuelo.fechaSalida), desc(vuelo.horaSalida)).limit(20).offset((pagina - 1) * 20),
+    .where(and(...condiciones)).orderBy(desc(vuelo.fechaSalida), desc(vuelo.horaSalida), desc(vuelo.archivadoEn)).limit(20).offset((pagina - 1) * 20),
     db.select({ total: count() }).from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino)).where(and(...condiciones))])
   return { rows, total: Number(totalRows[0]?.total ?? 0), pagina, porPagina: 20 }
 }

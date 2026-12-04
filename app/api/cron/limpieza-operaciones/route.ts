@@ -15,7 +15,7 @@ export async function GET(request: Request) {
       liberarReservasVencidas(),
       procesarNotificacionesCompra(),
     ])
-    return Response.json({ success: true, reservasExpiradas: reservas.expired })
+    return Response.json({ success: true, reservasProcesadas: reservas.processed, reservasExpiradas: reservas.expired })
   } catch (error) {
     console.error('Error en la limpieza de reservas y notificaciones', error)
     return Response.json({ success: false, message: 'No fue posible procesar vencimientos y notificaciones.' }, { status: 500 })

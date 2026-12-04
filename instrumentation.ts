@@ -8,8 +8,20 @@ declare global {
 }
 
 export async function register() {
-  if (process.env.NODE_ENV !== 'development' || process.env.NEXT_RUNTIME === 'edge') return
+  if (process.env.NEXT_RUNTIME === 'edge') return
   const { archivarVuelosRealizados } = await import('@/lib/archivar-vuelos')
+  try {
+    await archivarVuelosRealizados()
+  } catch (error) {
+    console.error('Error al sincronizar estados de vuelos al iniciar', error)
+  }
+  const { liberarReservasVencidas } = await import('@/lib/reservas/planificador')
+  try {
+    await liberarReservasVencidas()
+  } catch (error) {
+    console.error('Error al liberar reservas vencidas al iniciar', error)
+  }
+  if (process.env.NODE_ENV !== 'development') return
   if (!globalThis.__vuelosArchiverInterval) {
     globalThis.__vuelosArchiverInterval = setInterval(() => {
       void archivarVuelosRealizados().catch((error: unknown) => console.error('Error en archivado local de vuelos', error))
@@ -17,7 +29,6 @@ export async function register() {
     globalThis.__vuelosArchiverInterval.unref?.()
   }
   if (!globalThis.__reservasCleanupInterval) {
-    const { liberarReservasVencidas } = await import('@/lib/reservas/planificador')
     const cleanup = () => {
       void liberarReservasVencidas().catch((error: unknown) => console.error('Error expirando reservas vencidas', error))
     }

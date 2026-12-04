@@ -1,31 +1,27 @@
-import { and, eq, lte } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/pg-core'
+import { and, eq, inArray, lte, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { ciudad, noticia, vuelo } from '@/lib/db/schema'
-import { convertirHoraLocalAInstante } from '@/lib/vuelos'
 import { registrarActividad } from '@/lib/actividad'
 
 export async function archivarVuelosRealizados(): Promise<number> {
-  const limite = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const destino = alias(ciudad, 'zona_destino_archivo')
-  const rows = await db.select({ flight: vuelo, zona: destino.zonaHoraria }).from(vuelo)
-    .innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino)).where(and(eq(vuelo.estado, 'PROGRAMADO'), lte(vuelo.fechaLlegada, limite)))
-  let archived = 0
-  for (const row of rows) {
-    try {
-      const instant = convertirHoraLocalAInstante(`${row.flight.fechaLlegada}T${row.flight.horaLlegada.slice(0, 5)}`, row.zona)
-      if (instant > new Date()) continue
-      await db.transaction(async (tx) => {
-        const [updated] = await tx.update(vuelo).set({ estado: 'REALIZADO', archivadoEn: new Date() })
-          .where(and(eq(vuelo.idVuelo, row.flight.idVuelo), eq(vuelo.estado, 'PROGRAMADO'))).returning({ id: vuelo.idVuelo })
-        if (!updated) return
-        await tx.update(noticia).set({ activa: false }).where(eq(noticia.idVuelo, row.flight.idVuelo))
-      })
-      await registrarActividad(null, 'VUELO_ARCHIVADO', row.flight.codigoVuelo)
-      archived++
-    } catch (error) {
-      console.error('Se reintentará archivar el vuelo en la siguiente ejecución', row.flight.idVuelo, error)
+  // fecha_salida y hora_salida son hora local del origen; filtra vencidos en PostgreSQL.
+  const salidaInstante = sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`
+  const vencidos = await db.select({ id: vuelo.idVuelo, codigo: vuelo.codigoVuelo }).from(vuelo)
+    .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
+    .where(and(eq(vuelo.estado, 'PROGRAMADO'), lte(salidaInstante, sql`now()`)))
+
+  if (!vencidos.length) return 0
+  const ids = vencidos.map(({ id }) => id)
+  const actualizados = await db.transaction(async (tx) => {
+    const rows = await tx.update(vuelo).set({ estado: 'REALIZADO', archivadoEn: new Date() })
+      .where(and(eq(vuelo.estado, 'PROGRAMADO'), inArray(vuelo.idVuelo, ids)))
+      .returning({ id: vuelo.idVuelo, codigo: vuelo.codigoVuelo })
+    if (rows.length) {
+      await tx.update(noticia).set({ activa: false }).where(inArray(noticia.idVuelo, rows.map(({ id }) => id)))
     }
-  }
-  return archived
+    return rows
+  })
+
+  await Promise.all(actualizados.map(({ codigo }) => registrarActividad(null, 'VUELO_ARCHIVADO', codigo)))
+  return actualizados.length
 }
