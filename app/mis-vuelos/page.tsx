@@ -1,4 +1,5 @@
-import { and, desc, eq } from 'drizzle-orm'
+import Link from 'next/link'
+import { and, count, desc, eq, ilike, lte, gte } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { PageShell, Panel } from '@/components/page-shell'
 import { FormattedFlightDateTime } from '@/components/formatted-flight-time'
@@ -11,19 +12,49 @@ import { obtenerAccionesTiquetesReserva } from '@/app/actions/reservas'
 
 export const metadata = { title: 'Mis vuelos' }
 
-export default async function MisVuelosPage() {
+export default async function MisVuelosPage({ searchParams }: { searchParams: Promise<{ pagina?: string; codigo?: string; origen?: string; destino?: string; desde?: string; hasta?: string }> }) {
   const user = await requerirUsuario(['cliente'])
+  const filters = await searchParams
+  const requestedPage = Math.max(1, Number.parseInt(filters.pagina ?? '1', 10) || 1)
   const origin = alias(ciudad, 'mis_vuelos_origen')
   const destination = alias(ciudad, 'mis_vuelos_destino')
-  const rows = await db.select({ purchaseId: reservaCompra.idReservaCompra, code: reservaCompra.codigoReserva, flight: vuelo.codigoVuelo, origin: origin.nombre, originImage: origin.imagenUrl, destination: destination.nombre, destinationImage: destination.imagenUrl, date: vuelo.fechaSalida, time: vuelo.horaSalida, ticket: tiquete.idTiquete, seat: tiquete.numeroSilla, className: tiquete.clase, passenger: pasajero.nombres, ticketState: tiquete.estado, tramo: tiquete.tramo })
+  const conditions = [eq(reservaCompra.clienteId, user.id), eq(reservaCompra.tipo, 'COMPRA'), eq(reservaCompra.estado, 'PAGADA')]
+  if (filters.codigo?.trim()) conditions.push(ilike(vuelo.codigoVuelo, `%${filters.codigo.trim().slice(0, 30)}%`))
+  if (filters.origen?.trim()) conditions.push(ilike(origin.nombre, `%${filters.origen.trim().slice(0, 80)}%`))
+  if (filters.destino?.trim()) conditions.push(ilike(destination.nombre, `%${filters.destino.trim().slice(0, 80)}%`))
+  if (filters.desde && /^\d{4}-\d{2}-\d{2}$/.test(filters.desde)) conditions.push(gte(vuelo.fechaSalida, filters.desde))
+  if (filters.hasta && /^\d{4}-\d{2}-\d{2}$/.test(filters.hasta)) conditions.push(lte(vuelo.fechaSalida, filters.hasta))
+  const criteria = and(...conditions)
+  const baseQuery = db.select({ purchaseId: reservaCompra.idReservaCompra, code: reservaCompra.codigoReserva, flight: vuelo.codigoVuelo, origin: origin.nombre, originImage: origin.imagenUrl, destination: destination.nombre, destinationImage: destination.imagenUrl, date: vuelo.fechaSalida, time: vuelo.horaSalida, ticket: tiquete.idTiquete, seat: tiquete.numeroSilla, className: tiquete.clase, passenger: pasajero.nombres, ticketState: tiquete.estado, tramo: tiquete.tramo })
     .from(reservaCompra).innerJoin(tiquete, eq(tiquete.reservaCompraId, reservaCompra.idReservaCompra)).innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId)).innerJoin(pasajero, eq(pasajero.idPasajero, tiquete.pasajeroId)).innerJoin(origin, eq(origin.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
-    .where(and(eq(reservaCompra.clienteId, user.id), eq(reservaCompra.tipo, 'COMPRA'), eq(reservaCompra.estado, 'PAGADA'))).orderBy(desc(vuelo.fechaSalida), desc(vuelo.horaSalida), desc(tiquete.idTiquete))
+    .where(criteria)
+  const [totalRows] = await db.select({ total: count() }).from(reservaCompra)
+    .innerJoin(tiquete, eq(tiquete.reservaCompraId, reservaCompra.idReservaCompra))
+    .innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId))
+    .innerJoin(origin, eq(origin.idCiudad, vuelo.idCiudadOrigen))
+    .innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
+    .where(criteria)
+  const total = Number(totalRows?.total ?? 0)
+  const porPagina = 20
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina))
+  const pagina = Math.min(requestedPage, totalPaginas)
+  const rows = await baseQuery.orderBy(desc(vuelo.fechaSalida), desc(vuelo.horaSalida), desc(tiquete.idTiquete))
+    .limit(porPagina).offset((pagina - 1) * porPagina)
   const purchaseIds = [...new Set(rows.map((row) => row.purchaseId))]
   const operations = new Map<number, Awaited<ReturnType<typeof obtenerAccionesTiquetesReserva>>>()
-  for (const id of purchaseIds) operations.set(id, await obtenerAccionesTiquetesReserva(id))
+  const purchaseOperations = await Promise.all(purchaseIds.map(async (id) => [id, await obtenerAccionesTiquetesReserva(id)] as const))
+  for (const [id, actions] of purchaseOperations) operations.set(id, actions)
   const firstTicketByPurchase = new Map<number, number>()
   for (const row of rows) if (!firstTicketByPurchase.has(row.purchaseId)) firstTicketByPurchase.set(row.purchaseId, row.ticket)
   return <PageShell titulo="Mis vuelos" descripcion="Vuelos confirmados y pagados, próximos o ya realizados." ancho="max-w-4xl">
+    <form method="get" className="mb-5 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <input name="codigo" defaultValue={filters.codigo} placeholder="Código de vuelo" className="h-10 rounded-md border bg-background px-3" />
+      <input name="origen" defaultValue={filters.origen} placeholder="Origen" className="h-10 rounded-md border bg-background px-3" />
+      <input name="destino" defaultValue={filters.destino} placeholder="Destino" className="h-10 rounded-md border bg-background px-3" />
+      <input name="desde" type="date" defaultValue={filters.desde} aria-label="Desde" className="h-10 rounded-md border bg-background px-3" />
+      <input name="hasta" type="date" defaultValue={filters.hasta} aria-label="Hasta" className="h-10 rounded-md border bg-background px-3" />
+      <div className="flex gap-2 sm:col-span-2 lg:col-span-5"><button className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Filtrar vuelos</button><Link className="rounded-md border px-4 py-2 text-sm" href="/mis-vuelos">Limpiar</Link></div>
+    </form>
     <div className="space-y-4">{rows.length ? rows.map((r) => <Panel key={r.ticket} className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -43,5 +74,17 @@ export default async function MisVuelosPage() {
       {operations.get(r.purchaseId)?.find((item) => item.id === r.ticket) && <OperacionesTiquete item={operations.get(r.purchaseId)!.find((item) => item.id === r.ticket)!}/>}
       {firstTicketByPurchase.get(r.purchaseId) === r.ticket && <AccionesCompra id={r.purchaseId} canCancel={operations.get(r.purchaseId)?.every((item) => item.canCancel) ?? false} reason={operations.get(r.purchaseId)?.find((item) => !item.canCancel)?.cancellationReason}/>}
     </Panel>) : <Panel><p>Aún no tienes vuelos pagados.</p></Panel>}</div>
+    {total > porPagina && <nav aria-label="Paginación de mis vuelos" className="mt-5 flex items-center justify-between text-sm">
+      {pagina > 1 ? <Link className="text-primary underline" href={paginaHref(filters, pagina - 1)}>Anterior</Link> : <span/>}
+      <span>{total} vuelo(s) · página {pagina} de {totalPaginas}</span>
+      {pagina < totalPaginas ? <Link className="text-primary underline" href={paginaHref(filters, pagina + 1)}>Siguiente</Link> : <span/>}
+    </nav>}
   </PageShell>
+}
+
+function paginaHref(filters: { codigo?: string; origen?: string; destino?: string; desde?: string; hasta?: string }, pagina: number) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value)
+  params.set('pagina', String(pagina))
+  return `/mis-vuelos?${params.toString()}`
 }
