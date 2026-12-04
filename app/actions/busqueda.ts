@@ -1,6 +1,6 @@
 'use server'
 
-import { and, asc, eq, gt, gte, ilike, inArray, lte, or } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { db } from '@/lib/db'
@@ -10,6 +10,7 @@ import { obtenerUsuarioActual } from '@/lib/session'
 import { guardarIntencionReserva, obtenerOCrearSesionVisitante, vincularSesionVisitante, type IntencionReserva } from '@/lib/visitor-session'
 import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
 import { construirItinerariosEscala, hubsParaEscala, type SegmentoProgramado } from '@/lib/vuelos/red-aerea'
+import { archivarVuelosRealizados } from '@/lib/archivar-vuelos'
 
 const esquemaBusqueda = z.object({
   codigo: z.string().trim().max(30).optional(),
@@ -134,6 +135,7 @@ type FiltrosBusqueda = z.infer<typeof esquemaBusqueda>
 
 async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise<ResultadoBusqueda> {
   try {
+    await archivarVuelosRealizados()
     const usuario = await obtenerUsuarioActual()
     const condiciones = [eq(vuelo.estado, 'PROGRAMADO')]
     if (d.codigo) condiciones.push(ilike(vuelo.codigoVuelo, `%${d.codigo}%`))
@@ -149,6 +151,8 @@ async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise
     }
     if (d.tipo) condiciones.push(eq(vuelo.tipo, d.tipo))
     const destinoAlias = alias(ciudad, 'resultado_ciudad_destino')
+    const salidaInstante = sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`
+    condiciones.push(gt(salidaInstante, new Date()))
     const rows = await db.select({ vuelo, origen: ciudad.nombre, destino: destinoAlias.nombre, imagenDestino: destinoAlias.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destinoAlias.zonaHoraria })
       .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
       .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))

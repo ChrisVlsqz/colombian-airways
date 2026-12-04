@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { ciudad, pasajero, reservaCompra, tiquete, vuelo } from '@/lib/db/schema'
 import { requerirUsuario } from '@/lib/session'
 import { reservaVencida } from '@/lib/reservas/reglas'
+import { liberarReservasVencidas } from '@/lib/reservas/planificador'
 import { PurchaseStepper } from '@/components/purchase-stepper'
 import Link from 'next/link'
 
@@ -13,6 +14,7 @@ export const metadata = { title: 'Mis reservas' }
 
 export default async function MisReservasPage({ searchParams }: { searchParams: Promise<{ estado?: string; desde?: string; hasta?: string; vuelo?: string; pagina?: string }> }) {
   const user = await requerirUsuario(['cliente'])
+  await liberarReservasVencidas()
   const filtros = await searchParams
   const origin = alias(ciudad, 'mis_compras_origen')
   const destination = alias(ciudad, 'mis_compras_destino')

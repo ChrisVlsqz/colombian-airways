@@ -9,11 +9,13 @@ import { db } from '@/lib/db'
 import { ciudad, noticia, vuelo } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
 import { requerirUsuario } from '@/lib/session'
+import { archivarVuelosRealizados } from '@/lib/archivar-vuelos'
 
 export const metadata = { title: 'Panel de administración' }
 
 export default async function AdminDashboardPage() {
   const usuario = await requerirUsuario(['administrador'])
+  await archivarVuelosRealizados()
   const destino = await import('drizzle-orm/pg-core').then(({ alias }) => alias(ciudad, 'dashboard_destino'))
   // Las fechas y horas del vuelo se guardan en la zona local de origen.
   // Convierte esa combinación a un instante para filtrar y ordenar en SQL,
