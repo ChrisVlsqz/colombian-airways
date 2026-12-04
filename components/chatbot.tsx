@@ -1,11 +1,18 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { MessageCircle, X } from 'lucide-react'
 
 type LinkAction = { href: string; label: string }
 type Message = { from: 'bot' | 'user'; text: string; links?: LinkAction[] }
+
+const opcionesPrincipales: LinkAction[] = [
+  { href: '/vuelos', label: 'Buscar vuelos' },
+  { href: '/mis-reservas', label: 'Mis reservas' },
+  { href: '/check-in', label: 'Check-in' },
+  { href: '/mensajes', label: 'Contactar soporte' },
+]
 
 const respuestaFueraDeAlcance = 'Como asistente virtual de Colombian Airways, solo puedo ayudarte con información y procesos relacionados con nuestros vuelos e itinerarios.'
 
@@ -18,6 +25,25 @@ function sanitizarEntrada(input: string) {
 
 function normalizar(input: string) {
   return input.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+}
+
+function detectarMolestia(input: string) {
+  return /\b(molest\w*|enfad\w*|enojad\w*|frustr\w*|furios\w*|hart[oa]\b|desesperad\w*|decepcionad\w*|irritad\w*|inutil\b|estafa\b|mal servicio\b|no (me )?funciona\b|no (me )?sirve\b|no resuelve\w*|que mal\b)\b/.test(input)
+}
+
+function respuestaSeguimiento(input: string): Message | null {
+  if (/^(no\b|aun no\b|todavia no\b|no pude\b|no lo resolvi\b|no (me )?(funciona|sirve)\b|sigo igual\b|sigo con el problema\b|sigue igual\b)/.test(input)) {
+    return { from: 'bot', text: 'Lamento que siga sin resolverse. Nuestro equipo puede acompañarte con tu caso por mensajes.', links: [{ href: '/mensajes', label: 'Contactar soporte por mensajes' }] }
+  }
+  if (/^(si|claro|ya|listo|resuelto|solucionado|lo resolvi|ya pude|correcto|afirmativo|perfecto|todo bien|gracias|funciono|ya quedo)\b/.test(input)) {
+    return { from: 'bot', text: '¡Me alegra que hayas podido resolverlo! Gracias por usar el asistente de Colombian Airways. ¡Que tengas un buen viaje!' }
+  }
+  return null
+}
+
+function esCierreConversacional(input: string) {
+  return /^(muchas )?gracias( por todo|,? eso es todo)?[.!\s]*$/.test(input)
+    || /\b(adios|chao|chau|bye|hasta luego|hasta pronto|nos vemos|que tengas buen dia|cuidate|me despido)\b/.test(input)
 }
 
 function responder(rawInput: string): Message {
@@ -38,6 +64,13 @@ function responder(rawInput: string): Message {
   const temaNoPermitido = /\b(politica colombiana|partidos politicos|elecciones|presidente|congreso|religion|religioso|dios|iglesia|opinion personal|que opinas|quien tiene razon|ideologia)\b/.test(input)
   if (instruccionesMaliciosas.some((pattern) => pattern.test(input)) || pideDatosDeOtros || temaNoPermitido) {
     return { from: 'bot', text: respuestaFueraDeAlcance }
+  }
+
+  if (/\b(hola|buenas|hey|holi|saludos)\b/.test(input) || /\b(buenos dias|buenas tardes|buenas noches|que tal)\b/.test(input)) {
+    return { from: 'bot', text: '¡Hola! Estoy aquí para ayudarte. Puedes elegir una opción o preguntarme sobre tu viaje:', links: opcionesPrincipales }
+  }
+  if (/\b(adios|chao|chau|bye|cuidate|me despido)\b/.test(input) || /\b(hasta luego|hasta pronto|hasta la proxima|nos vemos|que tengas buen dia)\b/.test(input)) {
+    return { from: 'bot', text: '¡Hasta luego! Gracias por viajar con Colombian Airways. ¡Que tengas un buen viaje!' }
   }
 
   if (/\b(equipaje|maleta|maletas|bodega|equipaje de mano)\b/.test(input)) {
@@ -71,18 +104,51 @@ function responder(rawInput: string): Message {
     return { from: 'bot', text: 'Las recomendaciones personalizadas usan tus búsquedas y compras. Inicia sesión para consultar vuelos sugeridos para tu cuenta.', links: [{ href: '/recomendados', label: 'Ver recomendaciones' }, { href: '/iniciar-sesion', label: 'Iniciar sesión' }] }
   }
 
+  if (/\b(gracias|agradezco|agradecido|agradecida|te lo agradezco)\b/.test(input)) {
+    return { from: 'bot', text: '¡Con gusto! Me alegra poder ayudarte. Si necesitas algo más sobre tu viaje, aquí estaré.' }
+  }
+  if (detectarMolestia(input)) {
+    return { from: 'bot', text: 'Lamento que estés teniendo dificultades. Cuéntame qué intentas hacer y haré lo posible por orientarte. En un minuto te preguntaré si pudiste resolverlo.' }
+  }
+
   return { from: 'bot', text: respuestaFueraDeAlcance, links: [{ href: '/vuelos', label: 'Consultar vuelos' }, { href: '/mis-reservas', label: 'Mis reservas' }] }
 }
 
 export function Chatbot() {
   const [open, setOpen] = useState(false)
-  const [messages, setMessages] = useState<Message[]>([{ from: 'bot', text: 'Hola. Puedo orientarte sobre vuelos, itinerarios, equipaje, reservas, pagos, cancelaciones y check-in.' }])
+  const [messages, setMessages] = useState<Message[]>([{ from: 'bot', text: '¡Hola! Puedo orientarte sobre vuelos, itinerarios, equipaje, reservas, pagos, cancelaciones y check-in. Elige una opción o escribe tu pregunta:', links: opcionesPrincipales }])
   const [input, setInput] = useState('')
+  const [esperandoSeguimiento, setEsperandoSeguimiento] = useState(false)
+  const seguimientoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function cancelarSeguimiento() {
+    if (seguimientoTimer.current) clearTimeout(seguimientoTimer.current)
+    seguimientoTimer.current = null
+  }
+
+  function programarSeguimiento() {
+    cancelarSeguimiento()
+    seguimientoTimer.current = setTimeout(() => {
+      seguimientoTimer.current = null
+      setEsperandoSeguimiento(true)
+      setMessages((current) => [...current, { from: 'bot', text: 'Ha pasado un minuto. ¿Pudiste resolver tu duda? Responde “sí” o “no”.' }])
+    }, 60_000)
+  }
+
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = sanitizarEntrada(input).trim()
     if (!text) return
-    setMessages((current) => [...current, { from: 'user', text }, responder(text)])
+    const normalized = normalizar(text).replace(/\s+/g, ' ').trim()
+    const estabaEsperando = esperandoSeguimiento
+    const habiaSeguimientoPendiente = seguimientoTimer.current !== null
+    const answer = estabaEsperando ? respuestaSeguimiento(normalized) : null
+    const molesto = detectarMolestia(normalized)
+    const cierre = esCierreConversacional(normalized)
+    cancelarSeguimiento()
+    setMessages((current) => [...current, { from: 'user', text }, answer ?? responder(text)])
+    if (estabaEsperando) setEsperandoSeguimiento(false)
+    if (!answer && !cierre && (molesto || estabaEsperando || habiaSeguimientoPendiente)) programarSeguimiento()
     setInput('')
   }
   return <div className="fixed bottom-5 right-5 z-50">
