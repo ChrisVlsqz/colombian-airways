@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { and, desc, eq, gt, or } from 'drizzle-orm'
+import { and, desc, eq, gt, or, sql } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { obtenerUsuarioActual } from '@/lib/session'
@@ -9,6 +9,7 @@ import { SuscripcionControl } from '@/components/suscripcion-control'
 import { alias } from 'drizzle-orm/pg-core'
 import { FormattedFlightDateTime, FormattedNewsText, FormattedTimestamp } from '@/components/formatted-flight-time'
 import { extraerContenidoNoticia } from '@/lib/noticias'
+import { ANTICIPACION_MINIMA_COMPRA_MS } from '@/lib/vuelos'
 
 export const metadata = { title: 'Noticias' }
 export const dynamic = 'force-dynamic'
@@ -27,8 +28,8 @@ export default async function NoticiasPage() {
     .innerJoin(ciudadDestino, eq(ciudadDestino.idCiudad, vuelo.idCiudadDestino))
     .leftJoin(promocion, eq(promocion.idPromocion, noticia.idPromocion))
     .where(and(eq(noticia.activa, true), or(
-      and(eq(noticia.tipo, 'VUELO'), eq(vuelo.estado, 'PROGRAMADO')),
-      and(eq(noticia.tipo, 'PROMOCION'), eq(vuelo.estado, 'PROGRAMADO'), eq(promocion.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)),
+      and(eq(noticia.tipo, 'VUELO'), eq(vuelo.estado, 'PROGRAMADO'), gt(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS))),
+      and(eq(noticia.tipo, 'PROMOCION'), eq(vuelo.estado, 'PROGRAMADO'), gt(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS)), eq(promocion.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)),
       and(eq(noticia.tipo, 'CANCELACION'), eq(vuelo.estado, 'CANCELADO')),
     )))
     .orderBy(desc(noticia.createdAt)).limit(50)

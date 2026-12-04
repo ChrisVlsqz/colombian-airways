@@ -1,12 +1,42 @@
 import 'server-only'
 
-import { and, count, eq, lte } from 'drizzle-orm'
+import { and, count, eq, gt, isNull, lte, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { registroActividad, reservaCompra, tiquete } from '@/lib/db/schema'
+import { ciudad, registroActividad, reservaCompra, tiquete, vuelo } from '@/lib/db/schema'
 import { liberarCuposPromocion } from '@/lib/reservas/operaciones'
+import { ANTICIPACION_MINIMA_COMPRA_MS } from '@/lib/vuelos'
 
 /** Expires reservations and releases their active tickets in one transaction per reservation. */
 export async function liberarReservasVencidas(now = new Date()) {
+  const salidaLocalAInstante = sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`
+  const vigentesCercaDeSalida = await db.select({
+    id: reservaCompra.idReservaCompra,
+    venceEn: reservaCompra.venceEn,
+    salida: sql<Date>`MIN(${salidaLocalAInstante})`,
+  }).from(reservaCompra)
+    .innerJoin(tiquete, eq(tiquete.reservaCompraId, reservaCompra.idReservaCompra))
+    .innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId))
+    .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
+    .where(and(
+      eq(reservaCompra.tipo, 'RESERVA'), eq(reservaCompra.estado, 'VIGENTE'),
+      eq(tiquete.estado, 'ACTIVO'), eq(vuelo.estado, 'PROGRAMADO'),
+      lte(salidaLocalAInstante, new Date(now.getTime() + 26 * 60 * 60_000)),
+      or(isNull(reservaCompra.venceEn), gt(reservaCompra.venceEn, now)),
+    ))
+    .groupBy(reservaCompra.idReservaCompra, reservaCompra.venceEn)
+
+  for (const reservation of vigentesCercaDeSalida) {
+    if (!reservation.salida) continue
+    const cutoff = new Date(reservation.salida.getTime() - ANTICIPACION_MINIMA_COMPRA_MS)
+    if (reservation.venceEn && reservation.venceEn <= cutoff) continue
+    await db.update(reservaCompra).set({ venceEn: cutoff })
+      .where(and(
+        eq(reservaCompra.idReservaCompra, reservation.id),
+        eq(reservaCompra.tipo, 'RESERVA'), eq(reservaCompra.estado, 'VIGENTE'),
+        or(isNull(reservaCompra.venceEn), gt(reservaCompra.venceEn, cutoff)),
+      ))
+  }
+
   const candidates = await db.select({ id: reservaCompra.idReservaCompra }).from(reservaCompra)
     .where(and(eq(reservaCompra.tipo, 'RESERVA'), eq(reservaCompra.estado, 'VIGENTE'), lte(reservaCompra.venceEn, now)))
     .orderBy(reservaCompra.venceEn).limit(100)

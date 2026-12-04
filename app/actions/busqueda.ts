@@ -5,12 +5,13 @@ import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { db } from '@/lib/db'
 import { busquedaRegistrada, ciudad, noticia, parametroSistema, promocion, rutaAerea, vuelo } from '@/lib/db/schema'
-import { convertirHoraLocalAInstante, fechaHoyEnBogota } from '@/lib/vuelos'
+import { ANTICIPACION_MINIMA_COMPRA_MS, convertirHoraLocalAInstante, cumpleAnticipacionMinima, fechaHoyEnBogota } from '@/lib/vuelos'
 import { obtenerUsuarioActual } from '@/lib/session'
 import { guardarIntencionReserva, obtenerOCrearSesionVisitante, vincularSesionVisitante, type IntencionReserva } from '@/lib/visitor-session'
 import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
 import { construirItinerariosEscala, hubsParaEscala, type SegmentoProgramado } from '@/lib/vuelos/red-aerea'
 import { archivarVuelosRealizados } from '@/lib/archivar-vuelos'
+import { liberarReservasVencidas } from '@/lib/reservas/planificador'
 
 const esquemaBusqueda = z.object({
   codigo: z.string().trim().max(30).optional(),
@@ -76,15 +77,17 @@ async function buscarItinerarios(d: FiltrosBusqueda): Promise<ItinerarioEncontra
         and(eq(vuelo.idCiudadOrigen, d.origenId), inArray(vuelo.idCiudadDestino, hubIds)),
         and(inArray(vuelo.idCiudadOrigen, hubIds), eq(vuelo.idCiudadDestino, d.destinoId)),
       ),
+      eq(vuelo.tipo, origin.pais === destination.pais ? 'NACIONAL' : 'INTERNACIONAL'),
     ))
     .orderBy(asc(vuelo.horaSalida))
   const occupancy = await obtenerOcupacionVuelos(rows.map(({ flight }) => flight.idVuelo))
+  const ahora = new Date()
   const seatData = new Map<number, { first: number; economy: number; priceFirst: number; priceEconomy: number; departure: Date; arrival: Date }>()
   const segments: SegmentoProgramado[] = []
   for (const row of rows) {
     const departure = convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.originZone)
     const arrival = convertirHoraLocalAInstante(`${row.flight.fechaLlegada}T${row.flight.horaLlegada.slice(0, 5)}`, row.destinationZone)
-    if (departure <= new Date()) continue
+    if (!cumpleAnticipacionMinima(departure, ahora)) continue
     const booked = occupancy.get(row.flight.idVuelo) ?? { PRIMERA: 0, ECONOMICA: 0 }
     const first = Math.max(0, row.flight.capacidadPrimera - booked.PRIMERA)
     const economy = Math.max(0, row.flight.capacidadEconomica - booked.ECONOMICA)
@@ -135,6 +138,7 @@ type FiltrosBusqueda = z.infer<typeof esquemaBusqueda>
 
 async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise<ResultadoBusqueda> {
   try {
+    await liberarReservasVencidas()
     await archivarVuelosRealizados()
     const usuario = await obtenerUsuarioActual()
     const condiciones = [eq(vuelo.estado, 'PROGRAMADO')]
@@ -152,14 +156,14 @@ async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise
     if (d.tipo) condiciones.push(eq(vuelo.tipo, d.tipo))
     const destinoAlias = alias(ciudad, 'resultado_ciudad_destino')
     const salidaInstante = sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`
-    condiciones.push(gt(salidaInstante, new Date()))
+    condiciones.push(gt(salidaInstante, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS)))
     const rows = await db.select({ vuelo, origen: ciudad.nombre, destino: destinoAlias.nombre, imagenDestino: destinoAlias.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destinoAlias.zonaHoraria })
       .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
       .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
       .innerJoin(destinoAlias, eq(destinoAlias.idCiudad, vuelo.idCiudadDestino))
       .where(and(...condiciones)).orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(d.origenId && d.destinoId ? 250 : 100)
     const futuros = rows.filter((row) => {
-      try { return convertirHoraLocalAInstante(`${row.vuelo.fechaSalida}T${row.vuelo.horaSalida.slice(0, 5)}`, row.zonaOrigen) > new Date() }
+      try { return cumpleAnticipacionMinima(convertirHoraLocalAInstante(`${row.vuelo.fechaSalida}T${row.vuelo.horaSalida.slice(0, 5)}`, row.zonaOrigen)) }
       catch { return false }
     })
     const ocupacion = await obtenerOcupacionVuelos(futuros.map(({ vuelo: flight }) => flight.idVuelo))
@@ -231,7 +235,7 @@ export async function crearIntencionReserva(intencion: IntencionReserva) {
     const ordered = flightIds.map((id) => rows.find((row) => row.flight.idVuelo === id))
     if (ordered.some((row) => !row)) return { success: false, message: 'Uno de los vuelos ya no tiene una ruta activa permitida.' }
     for (const row of ordered as NonNullable<typeof ordered[number]>[]) {
-      if (convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.originZone) <= new Date()) return { success: false, message: 'Uno de los vuelos ya salió.' }
+      if (!cumpleAnticipacionMinima(convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.originZone))) return { success: false, message: 'Solo puedes reservar o comprar vuelos con más de dos horas de anticipación.' }
     }
     if (ordered.length > 1) {
       const [first, second] = ordered as [NonNullable<typeof ordered[number]>, NonNullable<typeof ordered[number]>]

@@ -8,7 +8,7 @@ import { ReservationIntentButton } from '@/components/reservation-intent-button'
 import { db } from '@/lib/db'
 import { ciudad, noticia, promocion, rutaAerea, vuelo } from '@/lib/db/schema'
 import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
-import { convertirHoraLocalAInstante } from '@/lib/vuelos'
+import { convertirHoraLocalAInstante, cumpleAnticipacionMinima } from '@/lib/vuelos'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +20,7 @@ export default async function DetalleVueloPage({ params }: { params: Promise<{ v
   const [row] = await db.select({ flight: vuelo, origin: ciudad.nombre, destination: destination.nombre, image: destination.imagenUrl, originZone: ciudad.zonaHoraria, destinationZone: destination.zonaHoraria })
     .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true))).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino)).where(eq(vuelo.idVuelo, id)).limit(1)
   if (!row || row.flight.estado !== 'PROGRAMADO') notFound()
-  try { if (convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.originZone) <= new Date()) notFound() } catch { notFound() }
+  try { if (!cumpleAnticipacionMinima(convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.originZone))) notFound() } catch { notFound() }
 
   const [occupancy, promotions] = await Promise.all([
     obtenerOcupacionVuelos([id]),

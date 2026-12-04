@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { and, desc, eq, gt } from 'drizzle-orm'
+import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { redirect } from 'next/navigation'
 import { db } from '@/lib/db'
@@ -10,6 +10,7 @@ import { SuscripcionControl } from '@/components/suscripcion-control'
 import { FlightTimeZones } from '@/components/flight-time-zones'
 import { FormattedTimestamp } from '@/components/formatted-flight-time'
 import { ReservationIntentButton } from '@/components/reservation-intent-button'
+import { ANTICIPACION_MINIMA_COMPRA_MS } from '@/lib/vuelos'
 
 export const metadata = { title: 'Promociones vigentes' }
 
@@ -25,7 +26,7 @@ export default async function PromocionesPage() {
   const catalogo = usuario?.rol === 'cliente' && activa ? await db.select({ promo: promocion, titulo: noticia.titulo, flight: vuelo, origen: ciudad.nombre, destino: destino.nombre, imagenDestino: destino.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destino.zonaHoraria })
     .from(promocion).innerJoin(noticia, eq(noticia.idPromocion, promocion.idPromocion))
     .innerJoin(vuelo, eq(vuelo.idVuelo, promocion.idVuelo)).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destino, eq(destino.idCiudad, vuelo.idCiudadDestino))
-    .where(and(eq(promocion.activa, true), eq(noticia.activa, true), eq(vuelo.estado, 'PROGRAMADO'), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
+    .where(and(eq(promocion.activa, true), eq(noticia.activa, true), eq(vuelo.estado, 'PROGRAMADO'), gt(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS)), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
     .orderBy(desc(promocion.createdAt)).limit(100) : []
   return <PageShell titulo="Promociones vigentes" descripcion="Tarifas especiales disponibles para clientes suscritos." ancho="max-w-6xl">
     {usuario?.rol !== 'cliente' ? <Panel className="space-y-3"><p>El catálogo de promociones está disponible para clientes registrados y suscritos al boletín.</p><div className="flex gap-3"><Link className="text-primary underline" href="/iniciar-sesion">Iniciar sesión</Link><Link className="text-primary underline" href="/registro">Crear cuenta</Link></div></Panel>

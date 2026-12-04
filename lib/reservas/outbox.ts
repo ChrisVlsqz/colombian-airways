@@ -57,7 +57,7 @@ async function enviarNotificacion(row: typeof notificacionCorreo.$inferSelect) {
   const departure = convertirHoraLocalAInstante(`${boarding.flight.fechaSalida}T${boarding.flight.horaSalida.slice(0, 5)}`, boarding.originZone)
   const fechaSalida = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long', timeZone: boarding.originZone }).format(departure)
   const horaSalida = new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: boarding.originZone }).format(departure)
-  await enviarCorreoPasabordo(row.destinatario, row.asunto, row.cuerpo, {
+  await enviarCorreoPasabordo([row.destinatario, boarding.passenger.correo], row.asunto, row.cuerpo, {
     pasajero: `${boarding.passenger.nombres} ${boarding.passenger.apellidos}`,
     documento: boarding.passenger.documento,
     codigoReserva: boarding.purchase.codigoReserva,

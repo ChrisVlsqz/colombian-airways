@@ -78,12 +78,16 @@ const ciudadesRed: CiudadRed[] = [
 test('aplica conectividad directa nacional e internacional', () => {
   const city = (name: string) => ciudadesRed.find((item) => item.nombre === name)!
   assert.equal(esRutaDirectaPermitida(city('Bogotá'), city('Yopal')), true)
-  assert.equal(esRutaDirectaPermitida(city('Yopal'), city('Sincelejo')), false)
+  assert.equal(esRutaDirectaPermitida(city('Yopal'), city('Sincelejo')), true)
   assert.equal(esRutaDirectaPermitida(city('Cartagena'), city('Santa Marta')), true)
-  assert.equal(esRutaDirectaPermitida(city('Cali'), city('Miami')), false)
+  for (const origin of ['Pereira', 'Bogotá', 'Medellín', 'Cali', 'Cartagena']) {
+    assert.equal(esRutaDirectaPermitida(city(origin), city('Miami')), true)
+    assert.equal(esRutaDirectaPermitida(city('Miami'), city(origin)), true)
+  }
+  assert.equal(esRutaDirectaPermitida(city('Barranquilla'), city('Miami')), false)
   assert.equal(esRutaDirectaPermitida(city('Bogotá'), city('Miami')), true)
   assert.equal(esRutaDirectaPermitida(city('Medellín'), city('Miami')), true)
-  assert.deepEqual(hubsParaEscala(city('Yopal'), city('Sincelejo'), city('Bogotá'), city('Medellín')).map((hub) => hub.nombre), ['Bogotá'])
+  assert.deepEqual(hubsParaEscala(city('Yopal'), city('Sincelejo'), city('Bogotá'), city('Medellín')).map((hub) => hub.nombre), ['Bogotá', 'Medellín'])
   assert.deepEqual(hubsParaEscala(city('Cali'), city('Miami'), city('Bogotá'), city('Medellín')).map((hub) => hub.nombre), ['Bogotá', 'Medellín'])
 })
 
@@ -107,9 +111,9 @@ test('registra las frecuencias mínimas por ruta y sentido', () => {
   assert.equal(route('Miami', 'Bogotá').frecuenciaMinimaDiaria, 10)
   assert.equal(route('Medellín', 'Miami').frecuenciaMinimaDiaria, 4)
   assert.equal(route('Miami', 'Medellín').frecuenciaMinimaDiaria, 4)
-  assert.equal(routes.reduce((sum, item) => sum + item.frecuenciaMinimaDiaria, 0), 496)
-  assert.equal(routes.some((item) => item.origenId === fullNetwork.find((city) => city.nombre === 'Cali')!.id && item.destinoId === fullNetwork.find((city) => city.nombre === 'Miami')!.id), false)
-  assert.ok(routes.filter((item) => item.tipo === 'INTERNACIONAL' && fullNetwork.find((city) => city.id === item.origenId)?.pais === 'Colombia').every((item) => ['Bogotá', 'Medellín'].includes(fullNetwork.find((city) => city.id === item.origenId)!.nombre)))
+  assert.equal(routes.reduce((sum, item) => sum + item.frecuenciaMinimaDiaria, 0), 3238)
+  assert.equal(routes.some((item) => item.origenId === fullNetwork.find((city) => city.nombre === 'Barranquilla')!.id && item.destinoId === fullNetwork.find((city) => city.nombre === 'Miami')!.id), false)
+  assert.ok(routes.filter((item) => item.tipo === 'INTERNACIONAL' && fullNetwork.find((city) => city.id === item.origenId)?.pais === 'Colombia').every((item) => ['Pereira', 'Bogotá', 'Medellín', 'Cali', 'Cartagena'].includes(fullNetwork.find((city) => city.id === item.origenId)!.nombre)))
 })
 
 test('arma Yopal → Bogotá → Sincelejo con escala de 60 a 360 minutos', () => {

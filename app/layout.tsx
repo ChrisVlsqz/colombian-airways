@@ -50,7 +50,7 @@ export default async function RootLayout({
           <SiteHeader usuario={usuario} />
           <VisitorSessionInit />
           <PublicSidebarShell usuario={usuario}>{children}</PublicSidebarShell>
-          <Chatbot />
+          {usuario?.rol !== 'administrador' && usuario?.rol !== 'root' && <Chatbot />}
           <SiteFooter />
           <InvalidSessionGuard invalid={sesionInvalida} />
           {usuario && <InactivityWatcher minutos={MINUTOS_INACTIVIDAD_SESION} />}

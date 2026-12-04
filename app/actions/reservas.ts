@@ -14,10 +14,11 @@ import { procesarPagoEnTransaccion } from '@/lib/finanzas/pagos'
 import type { ConfirmacionCompraCorreo } from '@/lib/notificaciones'
 import { procesarNotificacionInmediata } from '@/lib/reservas/outbox'
 import { limpiarEstadoVisitante, guardarReservaPendiente } from '@/lib/visitor-session'
-import { convertirHoraLocalAInstante, fechaHoyEnBogota } from '@/lib/vuelos'
+import { convertirHoraLocalAInstante, cumpleAnticipacionMinima, fechaHoyEnBogota } from '@/lib/vuelos'
 import { reservaVencida } from '@/lib/reservas/reglas'
 import { obtenerParametroNumerico, registrarActividad } from '@/lib/actividad'
 import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
+import { liberarReservasVencidas } from '@/lib/reservas/planificador'
 import { asignarSillas, crearReservaPersistida, liberarCuposPromocion, operacionSchema, obtenerVuelosBloqueados, registrarPasajeros, reducirCuposPromocion, validarConteosYDuplicados, validarTrayecto, validarYObtenerTarifa } from '@/lib/reservas/operaciones'
 
 const idSchema = z.coerce.number().int().positive()
@@ -168,7 +169,7 @@ export async function crearReserva(form: FormData): Promise<{ success: boolean; 
     await limpiarEstadoVisitanteSeguro()
     revalidatePath('/mis-reservas')
     revalidatePath('/mis-vuelos')
-    return { success: true, reservaId: result.id, message: `Reserva ${result.codigo} creada. Vence en 24 horas o una hora antes de la salida.` }
+    return { success: true, reservaId: result.id, message: `Reserva ${result.codigo} creada. Vence en 24 horas o dos horas antes del primer vuelo, lo que ocurra primero.` }
   } catch (error) { return { success: false, message: error instanceof Error ? error.message : 'No fue posible crear la reserva.' } }
 }
 
@@ -274,10 +275,11 @@ async function vuelosAlternativos(vueloOrigenId: number, clase: string) {
     .where(and(eq(vuelo.estado, 'PROGRAMADO'), eq(vuelo.idCiudadOrigen, source.vuelo.idCiudadOrigen), eq(vuelo.idCiudadDestino, source.vuelo.idCiudadDestino), gte(vuelo.fechaSalida, fechaHoyEnBogota())))
     .orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida))
   const occupancy = await obtenerOcupacionVuelos(flights.map(({ flight }) => flight.idVuelo))
-  return flights.filter(({ flight }) => {
+  return flights.filter(({ flight, zone }) => {
     const occupied = occupancy.get(flight.idVuelo)?.[clase as 'PRIMERA' | 'ECONOMICA'] ?? 0
     const capacity = clase === 'PRIMERA' ? flight.capacidadPrimera : flight.capacidadEconomica
-    return occupied < capacity && flight.idVuelo !== vueloOrigenId
+    const departure = convertirHoraLocalAInstante(`${flight.fechaSalida}T${flight.horaSalida.slice(0, 5)}`, zone)
+    return occupied < capacity && flight.idVuelo !== vueloOrigenId && cumpleAnticipacionMinima(departure)
   }).map(({ flight, origin, destination }) => ({ id: flight.idVuelo, codigo: flight.codigoVuelo, fecha: flight.fechaSalida, hora: flight.horaSalida, origen: origin, destino: destination, disponibles: Math.max(0, (clase === 'PRIMERA' ? flight.capacidadPrimera : flight.capacidadEconomica) - (occupancy.get(flight.idVuelo)?.[clase as 'PRIMERA' | 'ECONOMICA'] ?? 0)), tarifa: Number(clase === 'PRIMERA' ? flight.costoPrimera : flight.costoEconomica), clase }))
 }
 
@@ -294,7 +296,7 @@ export async function reubicarTiquete(ticketId: number, vueloDestinoId: number) 
       if (!row || row.purchase.clienteId !== user.id || row.purchase.estado !== 'PAGADA' || row.ticket.estado !== 'ACTIVO' || row.oldFlight.estado !== 'CANCELADO') throw new Error('Este tiquete ya fue resuelto o no está disponible para reubicación.')
       const source = await vueloConZona(row.oldFlight.idVuelo, tx)
       const destination = await vueloConZona(flightParsed.data, tx)
-      if (!source || !destination || destination.vuelo.estado !== 'PROGRAMADO' || destination.vuelo.idCiudadOrigen !== row.oldFlight.idCiudadOrigen || destination.vuelo.idCiudadDestino !== row.oldFlight.idCiudadDestino || horarioVuelo(destination) <= new Date()) throw new Error('Selecciona un vuelo futuro con el mismo origen y destino.')
+      if (!source || !destination || destination.vuelo.estado !== 'PROGRAMADO' || destination.vuelo.idCiudadOrigen !== row.oldFlight.idCiudadOrigen || destination.vuelo.idCiudadDestino !== row.oldFlight.idCiudadDestino || !cumpleAnticipacionMinima(horarioVuelo(destination))) throw new Error('Selecciona un vuelo con más de dos horas de anticipación y el mismo origen y destino.')
       const flightRows = await obtenerVuelosBloqueados(tx, [destination.vuelo.idVuelo])
       const lockedFlight = flightRows[0]
       const seat = await asignarSillas(tx, lockedFlight, row.ticket.clase as 'PRIMERA' | 'ECONOMICA', [row.ticket.pasajeroId])
@@ -354,7 +356,7 @@ async function completarCheckinPropio(codigoReserva: string, ticketIds: number[]
     if (typeof codigoReserva !== 'string' || !codigoReserva.trim()) return { success: false, message: 'Ingresa el número de reserva para confirmar el check-in.' }
     const normalizedToken = codigoReserva.trim().toUpperCase()
     if (!/^SGTA-[A-Z0-9-]{8,60}$/.test(normalizedToken)) return { success: false, message: 'El número de reserva no tiene un formato válido.' }
-    if (!Array.isArray(ticketIds) || !ticketIds.length || ticketIds.length > 20 || ticketIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) return { success: false, message: 'Selecciona uno o más tiquetes para hacer check-in.' }
+    if (!Array.isArray(ticketIds) || ticketIds.length !== 1 || ticketIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) return { success: false, message: 'Selecciona el tiquete de un pasajero para hacer check-in.' }
     const result = await db.transaction(async (tx) => {
       const destination = alias(ciudad, `checkin_confirmar_destino_${ticketIds[0]}`)
       const rows = await tx.select({ ticket: tiquete, purchase: reservaCompra, flight: vuelo, passenger: pasajero, origin: ciudad.nombre, zone: ciudad.zonaHoraria, destination: destination.nombre })
@@ -383,15 +385,19 @@ async function completarCheckinPropio(codigoReserva: string, ticketIds: number[]
           const fechaSalida = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long', timeZone: row.zone }).format(salida)
           const horaSalida = new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: row.zone }).format(salida)
           const baseUrl = (process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
-          const link = `${baseUrl}${linkPasabordo(row.ticket.idTiquete, boardingToken)}`
-          const [notification] = await tx.insert(notificacionCorreo).values({ destinatario: usuario.email, asunto: `Tu pasabordo ${row.flight.codigoVuelo} · ${row.purchase.codigoReserva}`, cuerpo: [
-            `Hola ${usuario.nombre}. El check-in de ${row.passenger.nombres} ${row.passenger.apellidos} está confirmado.`,
-            `Vuelo ${row.flight.codigoVuelo}: ${row.origin} → ${row.destination}.`,
-            `Fecha de salida: ${fechaSalida}. Hora local: ${horaSalida} (${row.zone}).`,
-            `Clase ${row.ticket.clase}; silla ${row.ticket.numeroSilla}; reserva ${row.purchase.codigoReserva}.`,
-            'Presenta el pasabordo PDF adjunto en la puerta de abordaje.',
-            `Descarga tu pasabordo: ${link}`,
-          ].join('\n'), estado: 'PENDIENTE', intentos: 0 }).returning({ id: notificacionCorreo.idNotificacion })
+          const [notification] = await tx.insert(notificacionCorreo).values({
+            destinatario: usuario.email,
+            asunto: `Pasabordo ${row.flight.codigoVuelo} · ${row.purchase.codigoReserva}`,
+            cuerpo: [
+              `Hola ${usuario.nombre}. El check-in de ${row.passenger.nombres} ${row.passenger.apellidos} está confirmado.`,
+              `Vuelo ${row.flight.codigoVuelo}: ${row.origin} → ${row.destination}.`,
+              `Fecha de salida: ${fechaSalida}. Hora local: ${horaSalida} (${row.zone}).`,
+              `Clase ${row.ticket.clase}; silla ${row.ticket.numeroSilla}; reserva ${row.purchase.codigoReserva}.`,
+              'Presenta el pasabordo PDF adjunto en la puerta de abordaje.',
+              `Descarga tu pasabordo: ${baseUrl}${linkPasabordo(row.ticket.idTiquete, boardingToken)}`,
+            ].join('\n'),
+            estado: 'PENDIENTE', intentos: 0,
+          }).returning({ id: notificacionCorreo.idNotificacion })
           if (notification) notificationIds.push(notification.id)
         }
         completed.push(row.ticket.idTiquete)
@@ -433,7 +439,7 @@ export async function obtenerRecomendaciones() {
     .innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
     .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
     .where(and(eq(vuelo.estado, 'PROGRAMADO'), gte(vuelo.fechaSalida, fechaHoyEnBogota()))).orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(100)
-  const future = flights.filter((row) => horarioVuelo({ vuelo: row.flight, zonaOrigen: row.originZone }) > new Date())
+  const future = flights.filter((row) => cumpleAnticipacionMinima(horarioVuelo({ vuelo: row.flight, zonaOrigen: row.originZone })))
   const occupancy = await obtenerOcupacionVuelos(future.map(({ flight }) => flight.idVuelo))
   const available = future.filter(({ flight }) => { const booked = occupancy.get(flight.idVuelo) ?? { PRIMERA: 0, ECONOMICA: 0 }; return flight.capacidadPrimera > booked.PRIMERA || flight.capacidadEconomica > booked.ECONOMICA })
   const selected = filters.length ? available.filter(({ flight }) => filters.some((r) => r.origin === flight.idCiudadOrigen && r.destination === flight.idCiudadDestino)) : available
@@ -541,6 +547,7 @@ export async function obtenerAccionesTiquetesReserva(reservaId: number): Promise
 export async function convertirReservaEnCompra(form: FormData): Promise<{ success:boolean; message:string; reservaId?:number }> {
   try {
     const user=await cliente(); const id=idSchema.safeParse(form.get('reservaId')); if(!id.success)return {success:false,message:'La reserva no es válida.'}
+    await liberarReservasVencidas()
     if (form.get('terminos') !== 'on') return { success: false, message: 'Debes aceptar los términos y condiciones antes de pagar la reserva.' }
     const datosNuevos = form.get('metodo') === 'NUEVA_TARJETA' ? tarjetaNuevaSchema.safeParse(Object.fromEntries(form.entries())) : null
     if (form.get('metodo') === 'NUEVA_TARJETA' && (!datosNuevos?.success || !luhn(String(form.get('numeroTarjeta') ?? '')))) return { success:false, message: datosNuevos && !datosNuevos.success ? (datosNuevos.error.issues[0]?.message ?? 'Revisa los datos de la tarjeta.') : 'El número de tarjeta no es válido.' }
@@ -556,6 +563,10 @@ export async function convertirReservaEnCompra(form: FormData): Promise<{ succes
     const result=await db.transaction(async(tx)=>{
       const [r]=await tx.select().from(reservaCompra).where(and(eq(reservaCompra.idReservaCompra,id.data),eq(reservaCompra.clienteId,user.id))).for('update').limit(1)
       if(!r||r.tipo!=='RESERVA'||r.estado!=='VIGENTE'||reservaVencida(r.venceEn))throw new Error('La reserva ya no está vigente.')
+      const reservedFlights = await tx.select({ id: tiquete.vueloId }).from(tiquete)
+        .where(and(eq(tiquete.reservaCompraId, r.idReservaCompra), eq(tiquete.estado, 'ACTIVO')))
+      if (!reservedFlights.length) throw new Error('La reserva no tiene vuelos activos para pagar.')
+      await obtenerVuelosBloqueados(tx, [...new Set(reservedFlights.map((ticket) => ticket.id))])
       const pay=await procesarPagoEnTransaccion(tx,user.id,{metodo:payment.data.metodo,tarjetaId:payment.data.tarjetaId,tarjetaExternaValidada:Boolean(datosNuevos?.success),valor:Number(r.valorTotal),referencia:r.codigoReserva})
       await tx.update(reservaCompra).set({tipo:'COMPRA',estado:'PAGADA',venceEn:null,convertidaEn:new Date(),pagoId:pay.pagoId}).where(eq(reservaCompra.idReservaCompra,r.idReservaCompra))
       await encolarCodigosReserva(tx,r.idReservaCompra,r.codigoReserva)
@@ -575,6 +586,7 @@ export async function prepararPagoReserva(reservaId: number): Promise<{ success:
   const user = await cliente()
   const parsed = idSchema.safeParse(reservaId)
   if (!parsed.success) return { success: false, message: 'La reserva seleccionada no es válida.' }
+  await liberarReservasVencidas()
   const [reservation] = await db.select().from(reservaCompra)
     .where(and(eq(reservaCompra.idReservaCompra, parsed.data), eq(reservaCompra.clienteId, user.id))).limit(1)
   if (!reservation || reservation.tipo !== 'RESERVA' || reservation.estado !== 'VIGENTE' || reservaVencida(reservation.venceEn)) return { success: false, message: 'La reserva ya no está vigente para pago. Actualiza Mis reservas e inténtalo de nuevo.' }

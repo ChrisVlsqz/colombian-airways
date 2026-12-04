@@ -5,7 +5,7 @@ import { and, asc, count, eq, gt, inArray, isNull, notInArray, or, sql } from 'd
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '@/lib/db'
 import { ciudad, itinerario, itinerarioSegmento, noticia, parametroSistema, pasajero, promocion, reservaCompra, rutaAerea, tiquete, vuelo } from '@/lib/db/schema'
-import { convertirHoraLocalAInstante } from '@/lib/vuelos'
+import { ANTICIPACION_MINIMA_COMPRA_MS, convertirHoraLocalAInstante, cumpleAnticipacionMinima } from '@/lib/vuelos'
 import { grupoTieneMenoresSinAdulto, operacionSchema, type OperacionInput, type ViajeroInput } from '@/lib/reservas/reglas'
 
 export { operacionSchema, viajeroSchema } from '@/lib/reservas/reglas'
@@ -27,7 +27,8 @@ export async function obtenerVuelosBloqueados(tx: Parameters<Parameters<typeof d
   if (rows.length !== new Set(ids).size) throw new Error('No encontramos uno de los vuelos seleccionados.')
   for (const row of rows) {
     if (row.vuelo.estado !== 'PROGRAMADO') throw new Error(`El vuelo ${row.vuelo.codigoVuelo} no está disponible.`)
-    if (convertirHoraLocalAInstante(`${row.vuelo.fechaSalida}T${row.vuelo.horaSalida.slice(0, 5)}`, row.zonaOrigen) <= new Date()) throw new Error(`El vuelo ${row.vuelo.codigoVuelo} ya salió.`)
+    const departure = convertirHoraLocalAInstante(`${row.vuelo.fechaSalida}T${row.vuelo.horaSalida.slice(0, 5)}`, row.zonaOrigen)
+    if (!cumpleAnticipacionMinima(departure)) throw new Error(`El vuelo ${row.vuelo.codigoVuelo} solo admite reservas y compras con más de dos horas de anticipación.`)
   }
   return rows
 }
@@ -209,10 +210,13 @@ export async function crearReservaPersistida(userId: string, data: OperacionInpu
     const passengerIds = await registrarPasajeros(tx, userId, data.viajeros)
     await validarConteosYDuplicados(tx, userId, flightRows, data.clase, passengerIds)
 
-    const start = flightRows.find((row) => row.vuelo.idVuelo === data.vueloId)!
-    const departure = convertirHoraLocalAInstante(`${start.vuelo.fechaSalida}T${start.vuelo.horaSalida.slice(0, 5)}`, start.zonaOrigen)
-    const expiresAt = new Date(Math.min(Date.now() + 24 * 60 * 60 * 1000, departure.getTime() - 60 * 60 * 1000))
-    if (expiresAt <= new Date()) throw new Error('El vuelo sale en menos de una hora y ya no admite reservas.')
+    const now = Date.now()
+    const latestFlightExpiry = Math.min(...flightRows.map((row) => {
+      const departure = convertirHoraLocalAInstante(`${row.vuelo.fechaSalida}T${row.vuelo.horaSalida.slice(0, 5)}`, row.zonaOrigen)
+      return departure.getTime() - ANTICIPACION_MINIMA_COMPRA_MS
+    }))
+    const expiresAt = new Date(Math.min(now + 24 * 60 * 60 * 1000, latestFlightExpiry))
+    if (expiresAt <= new Date()) throw new Error('La reserva debe crearse con más de dos horas de anticipación y vencerá dos horas antes del vuelo.')
 
     const fares = []
     for (const leg of legs) {

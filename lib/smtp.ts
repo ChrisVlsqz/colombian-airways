@@ -259,7 +259,11 @@ export async function enviarCorreoConfirmacionCompra(email: string, asunto: stri
   await enviarCorreo(email, asunto, texto, html)
 }
 
-export async function enviarCorreoPasabordo(email: string, asunto: string, cuerpo: string, datos: Parameters<typeof generarPasabordo>[0]) {
+export async function enviarCorreoPasabordo(destinatarios: string[], asunto: string, cuerpo: string, datos: Parameters<typeof generarPasabordo>[0]) {
+  const emails = [...new Set(destinatarios.map((email) => email.trim().toLowerCase()).filter(Boolean))]
+  if (!emails.length || emails.length > 2 || emails.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    throw new Error('Los destinatarios del pasabordo no son válidos.')
+  }
   const smtp = config()
   let socket: Duplex
   if (smtp.port === 465) {
@@ -276,14 +280,18 @@ export async function enviarCorreoPasabordo(email: string, asunto: string, cuerp
     await session.greeting(); await session.command('EHLO colombianairways.local', [250])
     if (smtp.port !== 465) { await session.command('STARTTLS', [220]); await session.upgrade(smtp.host); await session.command('EHLO colombianairways.local', [250]) }
     await session.command('AUTH LOGIN', [334]); await session.command(Buffer.from(smtp.user).toString('base64'), [334]); await session.command(Buffer.from(smtp.pass).toString('base64'), [235])
-    await session.command(`MAIL FROM:<${smtp.user}>`, [250]); await session.command(`RCPT TO:<${email}>`, [250, 251]); await session.command('DATA', [354])
+    await session.command(`MAIL FROM:<${smtp.user}>`, [250])
+    for (const email of emails) await session.command(`RCPT TO:<${email}>`, [250, 251])
+    await session.command('DATA', [354])
     const boundary = `ca_${crypto.randomUUID().replaceAll('-', '')}`
     const html = `<!doctype html><html><body style="font-family:Arial,sans-serif"><p>${escaparHtml(cuerpo).replace(/\n/g, '<br>')}</p></body></html>`
     const pdf = generarPasabordo(datos)
     const data = [
-      `From: ${encodeHeader('Colombian Airways')} <${smtp.user}>`, `To: <${email}>`, `Subject: ${encodeHeader(asunto)}`, 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${boundary}"`, '',
+      `From: ${encodeHeader('Colombian Airways')} <${smtp.user}>`, `To: <${emails[0]}>`, ...(emails.length > 1 ? [`Cc: <${emails[1]}>`] : []), `Subject: ${encodeHeader(asunto)}`, 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${boundary}"`, '',
       `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodeBody(html),
-      `--${boundary}`, `Content-Type: application/pdf; name="pasabordo-${datos.codigoVuelo}.pdf"`, `Content-Disposition: attachment; filename="pasabordo-${datos.codigoVuelo}.pdf"`, 'Content-Transfer-Encoding: base64', '', encodeBody(Buffer.from(pdf).toString('base64')),
+      `--${boundary}`, `Content-Type: application/pdf; name="pasabordo-${datos.codigoVuelo}.pdf"`,
+      `Content-Disposition: attachment; filename="pasabordo-${datos.codigoVuelo}.pdf"`, 'Content-Transfer-Encoding: base64', '',
+      encodeBody(Buffer.from(pdf).toString('base64')),
       `--${boundary}--`, '.',
     ].join('\r\n')
     entregaIniciada = true

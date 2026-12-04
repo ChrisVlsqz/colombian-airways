@@ -9,21 +9,21 @@ export type CiudadRed = {
 export type RutaPermitida = { origenId: number; destinoId: number; tipo: 'NACIONAL' | 'INTERNACIONAL'; frecuenciaMinimaDiaria: number }
 
 const CIUDADES_IMPORTANTES = new Set(['Medellín', 'Cali', 'Barranquilla', 'Bucaramanga', 'Pereira', 'San Andrés', 'Cartagena', 'Santa Marta'])
+const ORIGENES_INTERNACIONALES_DIRECTOS = new Set(['Pereira', 'Bogotá', 'Medellín', 'Cali', 'Cartagena'])
 
 export function esRutaDirectaPermitida(origen: CiudadRed, destino: CiudadRed, tipo?: 'NACIONAL' | 'INTERNACIONAL') {
   if (origen.id === destino.id) return false
   const internacional = origen.pais !== destino.pais
   if (tipo && (tipo === 'INTERNACIONAL') !== internacional) return false
   if (internacional) {
-    const origenHub = origen.pais === 'Colombia' && ['HUB_NACIONAL', 'HUB_INTERNACIONAL'].includes(origen.categoria)
-    const destinoHub = destino.pais === 'Colombia' && ['HUB_NACIONAL', 'HUB_INTERNACIONAL'].includes(destino.categoria)
+    const origenHub = origen.pais === 'Colombia' && ORIGENES_INTERNACIONALES_DIRECTOS.has(origen.nombre)
+    const destinoHub = destino.pais === 'Colombia' && ORIGENES_INTERNACIONALES_DIRECTOS.has(destino.nombre)
     const origenExterior = origen.pais !== 'Colombia' && origen.categoria === 'INTERNACIONAL' && origen.destinoInternacional !== false
     const destinoExterior = destino.pais !== 'Colombia' && destino.categoria === 'INTERNACIONAL' && destino.destinoInternacional !== false
     return (origenHub && destinoExterior) || (destinoHub && origenExterior)
   }
   if (origen.pais !== 'Colombia' || destino.pais !== 'Colombia') return false
-  return origen.categoria === 'HUB_NACIONAL' || destino.categoria === 'HUB_NACIONAL'
-    || (CIUDADES_IMPORTANTES.has(origen.nombre) && CIUDADES_IMPORTANTES.has(destino.nombre))
+  return true
 }
 
 export function generarRutasPermitidas(ciudades: CiudadRed[]): RutaPermitida[] {
@@ -47,13 +47,16 @@ export function generarRutasPermitidas(ciudades: CiudadRed[]): RutaPermitida[] {
 }
 
 export function hubsParaEscala(origen: CiudadRed, destino: CiudadRed, bogota?: CiudadRed, medellin?: CiudadRed): CiudadRed[] {
-  if (esRutaDirectaPermitida(origen, destino)) return []
   if (destino.pais !== 'Colombia') {
     if (!bogota) return []
     if (origen.categoria === 'SECUNDARIA') return [bogota]
     return [bogota, ...(medellin ? [medellin] : [])].filter((hub) => esRutaDirectaPermitida(origen, hub, 'NACIONAL'))
   }
-  return bogota && esRutaDirectaPermitida(origen, bogota, 'NACIONAL') && esRutaDirectaPermitida(bogota, destino, 'NACIONAL') ? [bogota] : []
+  if (origen.pais !== 'Colombia' || destino.pais !== 'Colombia') return []
+  return [bogota, medellin].filter((hub): hub is CiudadRed => hub !== undefined
+    && hub.id !== origen.id && hub.id !== destino.id
+    && esRutaDirectaPermitida(origen, hub, 'NACIONAL')
+    && esRutaDirectaPermitida(hub, destino, 'NACIONAL'))
 }
 
 export type SegmentoProgramado = { vueloId: number; origenId: number; destinoId: number; salida: Date; llegada: Date }

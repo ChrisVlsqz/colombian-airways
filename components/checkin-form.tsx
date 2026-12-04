@@ -32,12 +32,7 @@ function CheckinFormInner({ tiquetesCliente = [] }: { tiquetesCliente: Resultado
       setSelected((current) => current.filter((id) => id !== ticket.id))
       return
     }
-    const selectedCode = tickets.find((item) => selected.includes(item.id))?.code
-    if (selectedCode && selectedCode !== ticket.code) {
-      toast.error('Confirma los tiquetes de una sola reserva en cada check-in.')
-      return
-    }
-    setSelected((current) => current.includes(ticket.id) ? current : [...current, ticket.id])
+    setSelected([ticket.id])
   }
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -82,7 +77,6 @@ function CheckinFormInner({ tiquetesCliente = [] }: { tiquetesCliente: Resultado
         return
       }
       toast.success(result.message)
-      for (const boarding of result.pasabordos ?? []) window.open(boarding.url, '_blank', 'noopener,noreferrer')
       const boardingById = new Map((result.pasabordos ?? []).map((boarding) => [boarding.id, boarding]))
       setTickets((current) => current.map((ticket) => {
         if (!selected.includes(ticket.id)) return ticket
@@ -119,7 +113,7 @@ function CheckinFormInner({ tiquetesCliente = [] }: { tiquetesCliente: Resultado
       <div className="space-y-3 border-t pt-4">
         <div>
           <h3 className="font-semibold">{hasSearched ? 'Resultados de búsqueda' : 'Tiquetes de tus compras'}</h3>
-          <p className="text-sm text-muted-foreground">Selecciona los tiquetes de una misma reserva para continuar.</p>
+          <p className="text-sm text-muted-foreground">Selecciona un pasajero para realizar su check-in y recibir su pasabordo.</p>
         </div>
         {tickets.length ? <>
           <div className="space-y-2">

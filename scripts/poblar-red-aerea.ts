@@ -130,8 +130,8 @@ async function main() {
     requiredRoute('Bogotá', 'Yopal', 2)
     requiredRoute('Bogotá', 'Cartagena', 6)
     requiredRoute('Cartagena', 'Santa Marta', 3)
-    if (routes.some((route) => route.origenId === idByCityName.get('Yopal') && route.destinoId === idByCityName.get('Sincelejo'))) throw new Error('No debe existir ruta directa Yopal → Sincelejo.')
-    if (routes.some((route) => route.tipo === 'INTERNACIONAL' && cities.find((city) => city.id === route.origenId)?.pais === 'Colombia' && !['Bogotá', 'Medellín'].includes(cities.find((city) => city.id === route.origenId)?.nombre ?? ''))) throw new Error('Se detectó una ruta internacional desde una ciudad distinta de Bogotá o Medellín.')
+    if (!routes.some((route) => route.origenId === idByCityName.get('Yopal') && route.destinoId === idByCityName.get('Sincelejo'))) throw new Error('Debe existir ruta directa Yopal → Sincelejo.')
+    if (routes.some((route) => route.tipo === 'INTERNACIONAL' && cities.find((city) => city.id === route.origenId)?.pais === 'Colombia' && !['Pereira', 'Bogotá', 'Medellín', 'Cali', 'Cartagena'].includes(cities.find((city) => city.id === route.origenId)?.nombre ?? ''))) throw new Error('Se detectó una ruta internacional desde una ciudad no autorizada.')
 
     for (const city of cities) {
       const code = IATA[city.nombre] ?? `Q${String(city.id).padStart(2, '0')}`

@@ -8,7 +8,7 @@ import { ReservationIntentButton } from '@/components/reservation-intent-button'
 import { db } from '@/lib/db'
 import { ciudad, parametroSistema, rutaAerea, vuelo } from '@/lib/db/schema'
 import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
-import { convertirHoraLocalAInstante } from '@/lib/vuelos'
+import { convertirHoraLocalAInstante, cumpleAnticipacionMinima } from '@/lib/vuelos'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +34,7 @@ export default async function ItinerarioPage({ params }: { params: Promise<{ seg
   const setting = new Map(settings.map((row) => [row.key, Number(row.value)]))
   const minimum = setting.get('TIEMPO_MINIMO_ESCALA_MINUTOS') || 60
   const maximum = setting.get('TIEMPO_MAXIMO_ESCALA_MINUTOS') || 360
-  if (waitMinutes < minimum || waitMinutes > maximum || first.flight.fechaSalida < new Date().toISOString().slice(0, 10)) notFound()
+  if (waitMinutes < minimum || waitMinutes > maximum || flights.some((flight) => !cumpleAnticipacionMinima(convertirHoraLocalAInstante(`${flight!.flight.fechaSalida}T${flight!.flight.horaSalida.slice(0, 5)}`, flight!.originZone)))) notFound()
 
   const occupancy = await obtenerOcupacionVuelos(ids)
   const classes = ([

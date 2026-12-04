@@ -1,5 +1,11 @@
 import { z } from 'zod'
 
+export const ANTICIPACION_MINIMA_COMPRA_MS = 2 * 60 * 60_000
+
+export function cumpleAnticipacionMinima(salida: Date, ahora = new Date()) {
+  return salida.getTime() - ahora.getTime() > ANTICIPACION_MINIMA_COMPRA_MS
+}
+
 export const esquemaProgramacionVuelo = z.object({
   tipo: z.enum(['NACIONAL', 'INTERNACIONAL']),
   sentido: z.enum(['IDA', 'REGRESO']).optional(),

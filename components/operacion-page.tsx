@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from 'drizzle-orm'
+import { and, asc, eq, gt, sql } from 'drizzle-orm'
 import { notFound, redirect } from 'next/navigation'
 import { PageShell, Panel } from '@/components/page-shell'
 import { OperacionForm } from '@/components/operacion-form'
@@ -8,7 +8,7 @@ import { db } from '@/lib/db'
 import { ciudad, noticia, perfil, promocion, rutaAerea, vuelo } from '@/lib/db/schema'
 import { obtenerUsuarioActual } from '@/lib/session'
 import { obtenerIntencionReserva, obtenerReservaPendiente } from '@/lib/visitor-session'
-import { convertirHoraLocalAInstante } from '@/lib/vuelos'
+import { ANTICIPACION_MINIMA_COMPRA_MS, convertirHoraLocalAInstante, cumpleAnticipacionMinima } from '@/lib/vuelos'
 import { alias } from 'drizzle-orm/pg-core'
 
 type GeneroViajero = 'FEMENINO' | 'MASCULINO' | 'OTRO'
@@ -38,7 +38,7 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
 
   if (!row) notFound()
   try {
-    if (convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.zone) <= new Date()) notFound()
+    if (!cumpleAnticipacionMinima(convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0, 5)}`, row.zone))) notFound()
   } catch {
     notFound()
   }
@@ -67,7 +67,8 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
     }).from(perfil).where(eq(perfil.userId, user.id)).limit(1) : Promise.resolve([]),
     db.select({ id: vuelo.idVuelo, code: vuelo.codigoVuelo, departure: vuelo.fechaSalida }).from(vuelo)
       .innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
-      .where(and(eq(vuelo.idCiudadOrigen, finalDestinationId), eq(vuelo.idCiudadDestino, row.originId), eq(vuelo.estado, 'PROGRAMADO')))
+      .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
+      .where(and(eq(vuelo.idCiudadOrigen, finalDestinationId), eq(vuelo.idCiudadDestino, row.originId), eq(vuelo.estado, 'PROGRAMADO'), gt(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS))))
       .orderBy(asc(vuelo.fechaSalida)).limit(100),
   ])
 
