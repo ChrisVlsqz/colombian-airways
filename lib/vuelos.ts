@@ -7,7 +7,6 @@ export const esquemaProgramacionVuelo = z.object({
   horaSalida: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ingresa una hora válida.'),
   idCiudadOrigen: z.coerce.number().int().positive('Selecciona una ciudad de origen.'),
   idCiudadDestino: z.coerce.number().int().positive('Selecciona una ciudad de destino.'),
-  duracionMinutos: z.coerce.number().int().positive('La duración debe ser mayor que cero.').max(2880, 'La duración no puede superar 48 horas.'),
   costoEconomica: z.coerce.number().finite().positive('El costo de clase económica debe ser mayor que cero.'),
   costoPrimera: z.coerce.number().finite().positive('El costo de primera clase debe ser mayor que cero.'),
 }).superRefine((datos, contexto) => {

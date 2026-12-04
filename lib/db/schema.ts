@@ -381,4 +381,6 @@ export const notificacionCorreo = pgTable('notificacion_correo', {
   estado: text('estado').notNull(),
   intentos: integer('intentos').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (table) => [
+  check('notificacion_correo_estado_check', sql`${table.estado} in ('PENDIENTE', 'ENVIANDO', 'ENVIADO', 'FALLIDO', 'RESULTADO_INCIERTO')`),
+])

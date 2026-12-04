@@ -2,6 +2,7 @@ import net from 'node:net'
 import tls from 'node:tls'
 import type { Duplex } from 'node:stream'
 import { generarPasabordo } from '@/lib/pasabordo-pdf'
+import type { ConfirmacionCompraCorreo } from '@/lib/notificaciones'
 
 type SmtpConfig = { host: string; port: number; user: string; pass: string }
 
@@ -110,6 +111,17 @@ function encodeBody(value: string) {
   return Buffer.from(value).toString('base64').replace(/.{1,76}/g, '$&\r\n').trimEnd()
 }
 
+export class EntregaCorreoIncierta extends Error {
+  constructor() {
+    super('El servidor SMTP cerró la conexión sin confirmar si aceptó el mensaje.')
+    this.name = 'EntregaCorreoIncierta'
+  }
+}
+
+function esRechazoSmtpExplicito(error: unknown) {
+  return error instanceof Error && /SMTP command rejected \(\d{3}\)/.test(error.message)
+}
+
 async function enviarCorreo(email: string, asunto: string, texto: string, html: string) {
   const smtp = config()
   let socket: Duplex
@@ -128,6 +140,8 @@ async function enviarCorreo(email: string, asunto: string, texto: string, html: 
   }
 
   const session = new SmtpSession(socket)
+  let entregaIniciada = false
+  let entregaAceptada = false
   try {
     await session.greeting()
     await session.command('EHLO colombianairways.local', [250])
@@ -164,8 +178,20 @@ async function enviarCorreo(email: string, asunto: string, texto: string, html: 
       `--${boundary}--`,
       '.',
     ].join('\r\n')
-    await session.command(data, [250])
-    await session.command('QUIT', [221])
+    entregaIniciada = true
+    try {
+      await session.command(data, [250])
+      entregaAceptada = true
+    } catch (error) {
+      if (!esRechazoSmtpExplicito(error)) throw new EntregaCorreoIncierta()
+      throw error
+    }
+    try { await session.command('QUIT', [221]) } catch { /* El servidor ya confirmó el mensaje con 250. */ }
+  } catch (error) {
+    if (entregaIniciada && !entregaAceptada && !(error instanceof EntregaCorreoIncierta) && !esRechazoSmtpExplicito(error)) {
+      throw new EntregaCorreoIncierta()
+    }
+    throw error
   } finally {
     session.close()
   }
@@ -208,7 +234,32 @@ export async function enviarNotificacionTransaccional(email: string, asunto: str
   await enviarCorreo(email, asunto, cuerpo, html)
 }
 
-export async function enviarCorreoPasabordo(email: string, asunto: string, cuerpo: string, datos: { pasajero: string; documento: string; codigoReserva: string; codigoVuelo: string; origen: string; destino: string; salida: string; clase: string; silla: number }) {
+export async function enviarCorreoConfirmacionCompra(email: string, asunto: string, datos: ConfirmacionCompraCorreo) {
+  const nombre = escaparHtml(datos.clienteNombre)
+  const codigo = escaparHtml(datos.codigoReserva)
+  const referencia = escaparHtml(datos.referenciaPago)
+  const metodo = datos.metodoPago === 'SALDO' ? 'Saldo disponible' : 'Tarjeta registrada'
+  const metodoHtml = escaparHtml(metodo)
+  const total = datos.totalPagado.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
+  const checkinUrl = `${(process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').replace(/\/+$/, '')}/check-in`
+  const tickets = datos.tickets.map((ticket) => ({
+    ...ticket,
+    claseLegible: ticket.clase === 'PRIMERA' ? 'Primera clase' : 'Económica',
+  }))
+  const vuelosHtml = tickets.map((ticket) => `<li style="margin:0 0 16px"><strong>Vuelo ${escaparHtml(ticket.codigoVuelo)}</strong><br>${escaparHtml(ticket.origen)} → ${escaparHtml(ticket.destino)}<br>Salida: ${escaparHtml(ticket.fechaSalida)} · ${escaparHtml(ticket.horaSalida)} (hora local)<br>Pasajero: ${escaparHtml(ticket.pasajero)} · ${escaparHtml(ticket.claseLegible)} · silla ${ticket.silla}</li>`).join('')
+  const vuelosTexto = tickets.map((ticket) => `Vuelo ${ticket.codigoVuelo}: ${ticket.origen} → ${ticket.destino}; salida ${ticket.fechaSalida} ${ticket.horaSalida} (hora local); pasajero ${ticket.pasajero}; clase ${ticket.claseLegible}; silla ${ticket.silla}.`).join('\n')
+  const texto = [
+    `Hola ${datos.clienteNombre}, tu compra fue confirmada.`,
+    `Código de reserva/compra: ${datos.codigoReserva}`,
+    vuelosTexto,
+    `Total pagado: ${total}. Medio de pago: ${metodo}. Referencia: ${datos.referenciaPago}.`,
+    `Para realizar el check-in, visita ${checkinUrl}.`,
+  ].join('\n\n')
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;color:#1b1d22"><div style="max-width:620px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#6f0303;color:#fff;padding:24px 32px;font-size:20px;font-weight:bold">Colombian Airways</div><div style="padding:32px"><p>Hola ${nombre},</p><p>Tu compra fue confirmada correctamente. Conserva este código para consultar tus tiquetes y hacer check-in:</p><div style="margin:24px 0;padding:20px;text-align:center;background:#f8eeee;border-radius:10px"><span style="display:block;font-size:12px;color:#1b1d22">CÓDIGO DE RESERVA / COMPRA</span><strong style="display:block;margin-top:8px;font-size:30px;letter-spacing:1px;color:#6f0303">${codigo}</strong></div><h2 style="font-size:18px">Detalles del vuelo y pasajeros</h2><ul style="padding-left:20px">${vuelosHtml}</ul><div style="margin-top:24px;padding:16px;background:#f4f4f5;border-radius:8px"><p style="margin:0 0 8px"><strong>Total pagado:</strong> ${escaparHtml(total)}</p><p style="margin:0 0 8px"><strong>Medio de pago:</strong> ${metodoHtml}</p><p style="margin:0"><strong>Referencia:</strong> ${referencia}</p></div><p style="margin:28px 0 0"><a href="${escaparHtml(checkinUrl)}" style="display:inline-block;padding:12px 20px;background:#6f0303;color:#fff;text-decoration:none;border-radius:6px;font-weight:bold">Ir al check-in</a></p></div></div></body></html>`
+  await enviarCorreo(email, asunto, texto, html)
+}
+
+export async function enviarCorreoPasabordo(email: string, asunto: string, cuerpo: string, datos: Parameters<typeof generarPasabordo>[0]) {
   const smtp = config()
   let socket: Duplex
   if (smtp.port === 465) {
@@ -219,6 +270,8 @@ export async function enviarCorreoPasabordo(email: string, asunto: string, cuerp
     await new Promise<void>((resolve, reject) => { socket.once('connect', resolve); socket.once('error', reject) })
   }
   const session = new SmtpSession(socket)
+  let entregaIniciada = false
+  let entregaAceptada = false
   try {
     await session.greeting(); await session.command('EHLO colombianairways.local', [250])
     if (smtp.port !== 465) { await session.command('STARTTLS', [220]); await session.upgrade(smtp.host); await session.command('EHLO colombianairways.local', [250]) }
@@ -233,6 +286,19 @@ export async function enviarCorreoPasabordo(email: string, asunto: string, cuerp
       `--${boundary}`, `Content-Type: application/pdf; name="pasabordo-${datos.codigoVuelo}.pdf"`, `Content-Disposition: attachment; filename="pasabordo-${datos.codigoVuelo}.pdf"`, 'Content-Transfer-Encoding: base64', '', encodeBody(Buffer.from(pdf).toString('base64')),
       `--${boundary}--`, '.',
     ].join('\r\n')
-    await session.command(data, [250]); await session.command('QUIT', [221])
+    entregaIniciada = true
+    try {
+      await session.command(data, [250])
+      entregaAceptada = true
+    } catch (error) {
+      if (!esRechazoSmtpExplicito(error)) throw new EntregaCorreoIncierta()
+      throw error
+    }
+    try { await session.command('QUIT', [221]) } catch { /* El servidor ya confirmó el mensaje con 250. */ }
+  } catch (error) {
+    if (entregaIniciada && !entregaAceptada && !(error instanceof EntregaCorreoIncierta) && !esRechazoSmtpExplicito(error)) {
+      throw new EntregaCorreoIncierta()
+    }
+    throw error
   } finally { session.close() }
 }

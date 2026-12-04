@@ -10,6 +10,7 @@ import { AlertaFormulario } from '@/components/form-field'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { aplicarPromocion, cancelarVuelo, desactivarPromocion, editarVuelo, programarVuelo, type ResultadoVuelos } from '@/app/actions/vuelos'
 import { convertirHoraLocalAInstante, convertirInstanteAHoraLocal, type CiudadRuta } from '@/lib/vuelos'
+import { estimarDuracionVueloMinutos, formatearDuracionEstimada } from '@/lib/vuelos/estimacion-duracion'
 import { formatDateTime, useTimeFormat } from '@/components/time-format-provider'
 
 type VueloInicial = {
@@ -56,13 +57,14 @@ function useEnvioVuelo(action: (data: FormData) => Promise<ResultadoVuelos>) {
   return { formRef, handleSubmit, enviar, resultado, pendiente }
 }
 
-type PreviewState = { fecha: string; hora: string; duracion: string; origen: string; destino: string }
+type PreviewState = { fecha: string; hora: string; origen: string; destino: string }
 
 function VistaPreviaVuelo({ ciudades, valores }: { ciudades: CiudadRuta[]; valores: PreviewState }) {
   const { format } = useTimeFormat()
   const origen = ciudades.find((c) => c.idCiudad === Number(valores.origen))
   const destino = ciudades.find((c) => c.idCiudad === Number(valores.destino))
-  const duracion = Number(valores.duracion)
+  let duracion = 0
+  try { if (origen && destino && origen.idCiudad !== destino.idCiudad) duracion = estimarDuracionVueloMinutos(origen.nombre, destino.nombre) } catch { /* El catálogo de rutas debe estar completo para habilitar la previsualización. */ }
   let salida: Date | null = null
   let llegada: Date | null = null
   try {
@@ -74,10 +76,11 @@ function VistaPreviaVuelo({ ciudades, valores }: { ciudades: CiudadRuta[]; valor
   const horaLocal = (instante: Date | null, zona: string) => instante ? formatDateTime(...convertirInstanteAHoraLocal(instante, zona).split('T') as [string, string], format) : '—'
   return <aside aria-live="polite" className="rounded-xl border border-primary/15 bg-primary/[0.03] p-4 md:col-span-2">
     <h3 className="font-semibold">Previsualización de horarios</h3>
-    {origen && destino && salida && llegada ? <div className="mt-3 grid gap-4 sm:grid-cols-2">
+    {origen && destino && duracion > 0 && salida && llegada ? <div className="mt-3 grid gap-4 sm:grid-cols-2">
+      <p className="font-medium sm:col-span-2">Duración estimada: {formatearDuracionEstimada(duracion)}</p>
       <div><p className="font-medium">Salida</p><p className="text-sm">{origen.nombre} · {origen.zonaHoraria}: {horaLocal(salida, origen.zonaHoraria)}</p><p className="text-sm">En destino ({destino.zonaHoraria}): {horaLocal(salida, destino.zonaHoraria)}</p></div>
       <div><p className="font-medium">Llegada estimada</p><p className="text-sm">En origen ({origen.zonaHoraria}): {horaLocal(llegada, origen.zonaHoraria)}</p><p className="text-sm">En destino ({destino.zonaHoraria}): {horaLocal(llegada, destino.zonaHoraria)}</p></div>
-    </div> : <p className="mt-1 text-sm text-muted-foreground">Selecciona las ciudades, fecha, hora y duración para calcular los horarios locales.</p>}
+    </div> : <p className="mt-1 text-sm text-muted-foreground">Selecciona dos ciudades distintas, fecha y hora para estimar la duración y los horarios locales.</p>}
   </aside>
 }
 
@@ -99,6 +102,10 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
   const exterior = (c: CiudadRuta) => c.categoriaConectividad === 'INTERNACIONAL'
   const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.pais === 'Colombia' : sentido === 'IDA' ? hubs(c) : exterior(c))
   const opcionesDestino = ciudades.filter((c) => tipo === 'NACIONAL' ? c.pais === 'Colombia' : sentido === 'IDA' ? exterior(c) : hubs(c))
+  const ciudadOrigen = ciudades.find((c) => c.idCiudad === Number(origen))
+  const ciudadDestino = ciudades.find((c) => c.idCiudad === Number(destino))
+  let duracionCalculada = 0
+  try { if (ciudadOrigen && ciudadDestino && ciudadOrigen.idCiudad !== ciudadDestino.idCiudad) duracionCalculada = estimarDuracionVueloMinutos(ciudadOrigen.nombre, ciudadDestino.nombre) } catch { /* La selección no tiene todavía un par de coordenadas válido. */ }
 
   return <div className="grid gap-4 md:grid-cols-2">
     <label className="flex flex-col gap-1.5 text-sm font-medium">Tipo de vuelo
@@ -121,7 +128,7 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
     </label>
     <Campo etiqueta="Fecha de salida (hora local del origen)" name="fechaSalida" type="date" required defaultValue={date} min={new Date().toISOString().slice(0, 10)} />
     <Campo etiqueta="Hora de salida" name="horaSalida" type="time" required defaultValue={time} />
-    <Campo etiqueta="Duración del vuelo (minutos)" name="duracionMinutos" type="number" min="1" max="2880" step="1" required defaultValue={initial?.duracionMinutos} />
+    <div className="flex flex-col justify-center gap-1 rounded-md border bg-muted/30 px-3 py-2 text-sm" aria-live="polite"><span className="font-medium">Duración estimada del vuelo</span><span className="text-muted-foreground">{duracionCalculada ? formatearDuracionEstimada(duracionCalculada) : 'Se calcula al seleccionar origen y destino.'}</span><span className="text-xs text-muted-foreground">Estimación geográfica a 800 km/h más 20 minutos de maniobras.</span></div>
     <Campo etiqueta="Costo clase económica (COP)" name="costoEconomica" type="number" min="1" step="0.01" required value={costoEconomica} onChange={(event) => { const value = event.target.value; setCostoEconomica(value); if (!primeraManual) setCostoPrimera(value ? String(Number(value) * 1.5) : '') }} />
     <div className="flex flex-col gap-2">
       <Campo etiqueta="Costo primera clase (COP)" name="costoPrimera" type="number" min="1" step="0.01" required value={costoPrimera} onChange={(event) => { setCostoPrimera(event.target.value); setPrimeraManual(true) }} ayuda={!primeraManual ? 'Se calcula como 1,5 veces la tarifa económica hasta que lo modifiques.' : 'Tarifa manual. Puedes volver al cálculo automático.'} />
@@ -134,8 +141,8 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
 export function ProgramarVueloForm({ ciudades, initial }: { ciudades: CiudadRuta[]; initial?: VueloInicial }) {
   const action = initial ? editarVuelo : programarVuelo
   const { formRef, handleSubmit, resultado, pendiente } = useEnvioVuelo(action)
-  const [preview, setPreview] = useState<PreviewState>({ fecha: initial?.fechaSalida ?? '', hora: initial?.horaSalida.slice(0, 5) ?? '', duracion: initial ? String(initial.duracionMinutos) : '', origen: initial ? String(initial.idCiudadOrigen) : '', destino: initial ? String(initial.idCiudadDestino) : '' })
-  return <form ref={formRef} onSubmit={handleSubmit} onChange={(event) => { const data = new FormData(event.currentTarget); setPreview({ fecha: String(data.get('fechaSalida') ?? ''), hora: String(data.get('horaSalida') ?? ''), duracion: String(data.get('duracionMinutos') ?? ''), origen: String(data.get('idCiudadOrigen') ?? ''), destino: String(data.get('idCiudadDestino') ?? '') }) }} className="flex flex-col gap-5" noValidate>
+  const [preview, setPreview] = useState<PreviewState>({ fecha: initial?.fechaSalida ?? '', hora: initial?.horaSalida.slice(0, 5) ?? '', origen: initial ? String(initial.idCiudadOrigen) : '', destino: initial ? String(initial.idCiudadDestino) : '' })
+  return <form ref={formRef} onSubmit={handleSubmit} onChange={(event) => { const data = new FormData(event.currentTarget); setPreview({ fecha: String(data.get('fechaSalida') ?? ''), hora: String(data.get('horaSalida') ?? ''), origen: String(data.get('idCiudadOrigen') ?? ''), destino: String(data.get('idCiudadDestino') ?? '') }) }} className="flex flex-col gap-5" noValidate>
     {initial && <input type="hidden" name="idVuelo" value={initial.idVuelo} />}
     <CamposProgramacion ciudades={ciudades} initial={initial} preview={preview} />
     {resultado && <AlertaFormulario tipo={resultado.success ? 'exito' : 'error'}>{resultado.message}</AlertaFormulario>}

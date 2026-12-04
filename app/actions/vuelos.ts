@@ -16,6 +16,7 @@ import {
   convertirHoraLocalAInstante, convertirInstanteAHoraLocal, type CiudadRuta, esquemaProgramacionVuelo,
 } from '@/lib/vuelos'
 import { esRutaDirectaPermitida } from '@/lib/vuelos/red-aerea'
+import { estimarDuracionVueloMinutos } from '@/lib/vuelos/estimacion-duracion'
 
 export type ResultadoVuelos = { success: boolean; message: string; codigo?: string }
 
@@ -67,7 +68,8 @@ function datosSalida(fecha: string, hora: string, zona: string, duracion: number
 async function crearVueloTx(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], datos: DatosVuelo, ciudades: { origen: CiudadRuta; destino: CiudadRuta }, fecha: string, hora: string) {
   const [ruta] = await tx.select({ id: rutaAerea.idRuta }).from(rutaAerea).where(and(eq(rutaAerea.origenId, ciudades.origen.idCiudad), eq(rutaAerea.destinoId, ciudades.destino.idCiudad), eq(rutaAerea.tipo, datos.tipo), eq(rutaAerea.activa, true))).limit(1)
   if (!ruta) throw new Error('La conectividad no permite programar un vuelo directo entre estas ciudades.')
-  const salida = datosSalida(fecha, hora, ciudades.origen.zonaHoraria, datos.duracionMinutos, ciudades.destino.zonaHoraria)
+  const duracionMinutos = estimarDuracionVueloMinutos(ciudades.origen.nombre, ciudades.destino.nombre)
+  const salida = datosSalida(fecha, hora, ciudades.origen.zonaHoraria, duracionMinutos, ciudades.destino.zonaHoraria)
   const capacidad = datos.tipo === 'NACIONAL' ? { capacidadPrimera: 25, capacidadEconomica: 125 } : { capacidadPrimera: 50, capacidadEconomica: 200 }
   const [fila] = await tx.insert(vuelo).values({
     rutaId: ruta.id,
@@ -78,7 +80,7 @@ async function crearVueloTx(tx: Parameters<Parameters<typeof db.transaction>[0]>
     horaSalida: salida.horaSalida,
     fechaLlegada: salida.fechaLlegada,
     horaLlegada: salida.horaLlegada,
-    duracionMinutos: datos.duracionMinutos,
+    duracionMinutos,
     costoPorPersona: datos.costoEconomica.toFixed(2),
     costoEconomica: datos.costoEconomica.toFixed(2),
     costoPrimera: datos.costoPrimera.toFixed(2),
@@ -89,7 +91,7 @@ async function crearVueloTx(tx: Parameters<Parameters<typeof db.transaction>[0]>
   if (fila.id > 999999) throw new Error('Se agotó el rango de códigos consecutivos SGTA-XXXXXX.')
   const codigo = `SGTA-${String(fila.id).padStart(6, '0')}`
   await tx.update(vuelo).set({ codigoVuelo: codigo }).where(eq(vuelo.idVuelo, fila.id))
-  const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${formatearDuracionVuelo(datos.duracionMinutos)} · económica COP ${datos.costoEconomica.toLocaleString('es-CO')} · primera clase COP ${datos.costoPrimera.toLocaleString('es-CO')}.`
+  const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${formatearDuracionVuelo(duracionMinutos)} · económica COP ${datos.costoEconomica.toLocaleString('es-CO')} · primera clase COP ${datos.costoPrimera.toLocaleString('es-CO')}.`
   await tx.insert(noticia).values({ titulo: `Nuevo vuelo ${codigo}: ${ciudades.origen.nombre} a ${ciudades.destino.nombre}`, contenido, tipo: 'VUELO', idVuelo: fila.id })
   return { id: fila.id, codigo }
 }
@@ -147,9 +149,10 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
     }
     const ciudades = await obtenerCiudades(datos.idCiudadOrigen, datos.idCiudadDestino)
     validarRuta(datos.tipo, ciudades.origen, ciudades.destino, datos.sentido)
+    const duracionMinutos = estimarDuracionVueloMinutos(ciudades.origen.nombre, ciudades.destino.nombre)
     const [ruta] = await db.select({ id: rutaAerea.idRuta }).from(rutaAerea).where(and(eq(rutaAerea.origenId, ciudades.origen.idCiudad), eq(rutaAerea.destinoId, ciudades.destino.idCiudad), eq(rutaAerea.tipo, datos.tipo), eq(rutaAerea.activa, true))).limit(1)
     if (!ruta) throw new Error('La conectividad no permite programar un vuelo directo entre estas ciudades.')
-    const salida = datosSalida(datos.fechaSalida, datos.horaSalida, ciudades.origen.zonaHoraria, datos.duracionMinutos, ciudades.destino.zonaHoraria)
+    const salida = datosSalida(datos.fechaSalida, datos.horaSalida, ciudades.origen.zonaHoraria, duracionMinutos, ciudades.destino.zonaHoraria)
     const vigencias = await db.select({ fecha: promocion.fechaExpiracion }).from(promocion)
       .where(and(eq(promocion.idVuelo, id), eq(promocion.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
     if (vigencias.some((promo) => promo.fecha.getTime() > salida.salidaInstante.getTime())) {
@@ -175,16 +178,16 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
         idCiudadOrigen: ciudades.origen.idCiudad, idCiudadDestino: ciudades.destino.idCiudad,
         fechaSalida: salida.fechaSalida, horaSalida: salida.horaSalida,
         fechaLlegada: salida.fechaLlegada, horaLlegada: salida.horaLlegada,
-        duracionMinutos: datos.duracionMinutos, costoPorPersona: datos.costoEconomica.toFixed(2), costoEconomica: datos.costoEconomica.toFixed(2), costoPrimera: datos.costoPrimera.toFixed(2),
+        duracionMinutos, costoPorPersona: datos.costoEconomica.toFixed(2), costoEconomica: datos.costoEconomica.toFixed(2), costoPrimera: datos.costoPrimera.toFixed(2),
         tipo: datos.tipo, ...capacidades,
       }).where(and(eq(vuelo.idVuelo, id), eq(vuelo.estado, 'PROGRAMADO'))).returning({ id: vuelo.idVuelo })
       if (!updated) throw new Error('El vuelo cambió de estado. Actualiza la página e inténtalo nuevamente.')
-      const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${formatearDuracionVuelo(datos.duracionMinutos)} · económica COP ${datos.costoEconomica.toLocaleString('es-CO')} · primera clase COP ${datos.costoPrimera.toLocaleString('es-CO')}.`
+      const contenido = `${ciudades.origen.nombre} → ${ciudades.destino.nombre}. ${datos.tipo.toLowerCase()} · duración ${formatearDuracionVuelo(duracionMinutos)} · económica COP ${datos.costoEconomica.toLocaleString('es-CO')} · primera clase COP ${datos.costoPrimera.toLocaleString('es-CO')}.`
       await tx.update(noticia).set({ titulo: `Vuelo actualizado ${anterior.codigoVuelo}: ${ciudades.origen.nombre} a ${ciudades.destino.nombre}`, contenido })
         .where(and(eq(noticia.idVuelo, id), eq(noticia.tipo, 'VUELO')))
     })
     await registrarActividad(admin.id, 'VUELO_EDITADO', anterior.codigoVuelo)
-    await registrarAuditoriaAdmin({ admin, accion: 'EDITAR', modulo: 'VUELOS', entidad: 'vuelo', registroId: id, anteriores: snapshotAnterior, nuevos: { origen: ciudades.origen.idCiudad, destino: ciudades.destino.idCiudad, fechaSalida: salida.fechaSalida, horaSalida: salida.horaSalida, duracionMinutos: datos.duracionMinutos, costoEconomica: datos.costoEconomica, costoPrimera: datos.costoPrimera, tipo: datos.tipo } })
+    await registrarAuditoriaAdmin({ admin, accion: 'EDITAR', modulo: 'VUELOS', entidad: 'vuelo', registroId: id, anteriores: snapshotAnterior, nuevos: { origen: ciudades.origen.idCiudad, destino: ciudades.destino.idCiudad, fechaSalida: salida.fechaSalida, horaSalida: datos.horaSalida, duracionMinutos, costoEconomica: datos.costoEconomica, costoPrimera: datos.costoPrimera, tipo: datos.tipo } })
     revalidatePath('/admin/vuelos'); revalidatePath(`/admin/vuelos/${id}`); revalidatePath('/noticias'); revalidatePath('/vuelos')
     return { success: true, message: `El vuelo ${anterior.codigoVuelo} fue actualizado.` }
   } catch (error) {

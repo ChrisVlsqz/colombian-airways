@@ -23,7 +23,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const [destination] = await db.select({ name: destinationAlias.nombre }).from(destinationAlias).where(eq(destinationAlias.idCiudad, row.flight.idCiudadDestino)).limit(1)
   if (!destination) return new Response('Pasabordo no disponible.', { status: 404 })
   const departure = convertirHoraLocalAInstante(`${row.flight.fechaSalida}T${row.flight.horaSalida.slice(0,5)}`, row.originZone)
-  const departureText = new Intl.DateTimeFormat('es-CO', { dateStyle: 'full', timeStyle: 'short', timeZone: row.originZone }).format(departure)
-  const bytes = generarPasabordo({ pasajero: `${row.passenger.nombres} ${row.passenger.apellidos}`, documento: row.passenger.documento, codigoReserva: row.purchase.codigoReserva, codigoVuelo: row.flight.codigoVuelo, origen: row.origin, destino: destination.name, salida: departureText, clase: row.ticket.clase, silla: row.ticket.numeroSilla })
+  const fechaSalida = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long', timeZone: row.originZone }).format(departure)
+  const horaSalida = new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: row.originZone }).format(departure)
+  const bytes = generarPasabordo({ pasajero: `${row.passenger.nombres} ${row.passenger.apellidos}`, documento: row.passenger.documento, codigoReserva: row.purchase.codigoReserva, codigoVuelo: row.flight.codigoVuelo, origen: row.origin, destino: destination.name, fechaSalida, horaSalida, zonaHoraria: row.originZone, clase: row.ticket.clase, silla: row.ticket.numeroSilla })
   return new Response(bytes, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="pasabordo-${row.flight.codigoVuelo}.pdf"`, 'Cache-Control': 'private, no-store' } })
 }

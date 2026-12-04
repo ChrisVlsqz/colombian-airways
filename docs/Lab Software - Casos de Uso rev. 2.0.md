@@ -47,20 +47,20 @@
 
 | Actor | Planificador de tareas |  |  |  | ACT-06 |  |
 | :---- | :---- | :---- | :---- | :---- | :---: | :---- |
-| **Descripción** | Actor de sistema: proceso automático del SGTA que ejecuta tareas programadas sin intervención humana, como liberar reservas vencidas y archivar vuelos realizados. |  |  |  |  |  |
-| **Características** | Se ejecuta de forma periódica con permisos internos. Sus operaciones son transaccionales (todo o nada) y quedan registradas en el registro de actividad. |  |  |  |  |  |
+| **Descripción** | Actor de sistema ejecutado por endpoints cron protegidos. Procesa cada cinco minutos vuelos cuya llegada ya ocurrió, reservas vencidas y notificaciones de correo pendientes. |  |  |  |  |  |
+| **Características** | La configuración de despliegue invoca las tareas cada cinco minutos con CRON_SECRET. Las operaciones se validan por estado; los correos fallidos quedan en cola con contador de intentos. |  |  |  |  |  |
 | **Referencia** | SRS RF-16, RF-20, RNF-06, RNF-13 y RNF-14. |  |  |  |  |  |
 | **Autor** | Christian Velásquez P. / Juan Rojas V. | **Fecha** | 07/10/2026 | **Versión** |  | 1.0 |
 
 # **Identificador del caso de uso**
 
-| CU\_ID | CU-01 a CU-38 |
+| CU\_ID | CU-01 a CU-45 |
 | :---- | :---- |
 | **CU\_Nombre** | **Casos de uso del Sistema de Gestión de Tiquetes Aéreos en Línea (SGTA)** |
 | **NOMBRE DEL PROYECTO** | Proyecto Laboratorio de Software: Sistema de Gestión de Tiquetes Aéreos en Línea (SGTA) |
 | **REALIZADO POR** | Christian Velásquez P. y Juan Rojas V. |
-| **VERSIÓN** | 1.0 |
-| **FECHA** | 07/10/2026 |
+| **VERSIÓN** | 2.0 |
+| **FECHA** | 02/12/2026 |
 
 | Historia de revisiones |  |  |  |  |  |
 | ----- | :---- | ----- | :---- | ----- | :---- |
@@ -109,6 +109,13 @@
 | **Visitante, Cliente** |  | Buscar vuelos |  | **CU-36** |  |
 | **Cliente** |  | Recibir recomendación de vuelos |  | **CU-37** |  |
 | **Visitante, Cliente** |  | Consultar al chatbot |  | **CU-38** |  |
+| **Cliente, Administrador** |  | Recuperar acceso a la cuenta |  | **CU-39** |  |
+| **Visitante, Cliente** |  | Buscar itinerario con una escala |  | **CU-40** |  |
+| **Administrador** |  | Consultar dashboard administrativo |  | **CU-41** |  |
+| **Administrador** |  | Gestionar destinos e imágenes |  | **CU-42** |  |
+| **Visitante, Cliente** |  | Reanudar intención de reserva |  | **CU-43** |  |
+| **Root** |  | Consultar auditoría y seguridad |  | **CU-44** |  |
+| **Cliente** |  | Consultar inicio personalizado |  | **CU-45** |  |
 
 # **Descripción del caso de uso   CU-01 · Registrarse como cliente**
 
@@ -117,13 +124,13 @@
 | **ID del caso de uso:** |  | **CU-01** |  |  |  |
 | **Nombre del caso de uso:** |  | **Registrarse como cliente** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Visitante** |  |  |  |
-| **Descripción:** |  | Permite que un visitante cree su cuenta de cliente diligenciando el formulario de registro, para poder reservar y comprar tiquetes. **Requisitos relacionados (SRS):** RF-01, RNF-07, RNF-31 |  |  |  |
+| **Descripción:** |  | Crea una cuenta de cliente con perfil y cuenta financiera, y verifica el correo mediante un código OTP antes de activar el acceso. No solicita lugar de nacimiento. **Requisitos relacionados (SRS):** RF-01, RF-53 |  |  |
 | **Disparador:** |  | El visitante selecciona «Registrarse» en la navegación principal o al intentar reservar o comprar un tiquete. |  |  |  |
 | **Precondiciones:** |  | El visitante no tiene una sesión iniciada. El visitante es mayor de edad y dispone de su DNI y de un correo electrónico válido. |  |  |  |
-| **Poscondiciones:** |  | Existe una cuenta con rol Cliente con los datos validados y la contraseña almacenada con hash. El módulo de gestión financiera del cliente queda habilitado. El cliente puede iniciar sesión con su usuario y contraseña. |  |  |  |
+| **Poscondiciones:** |  | La cuenta, credenciales, perfil y cuenta financiera quedan creados; antes de validar OTP permanece inactiva. Tras verificar el código, se activa la cuenta. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona la opción «Registrarse». |  | **2** | Muestra el formulario con los campos obligatorios (DNI, nombres, apellidos, fecha de nacimiento, lugar de nacimiento, dirección de facturación, género, correo electrónico, usuario y contraseña) y el campo opcional de imagen de usuario. |  |
@@ -149,13 +156,13 @@
 | **ID del caso de uso:** |  | **CU-02** |  |  |  |
 | **Nombre del caso de uso:** |  | **Iniciar sesión** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente**,  **Administrador**,  **Root** |  |  |  |
-| **Descripción:** |  | Autentica a un usuario registrado mediante usuario y contraseña (Id y contraseña en el caso del root) y habilita las funciones propias de su rol. **Requisitos relacionados (SRS):** RF-02, RF-07, RNF-07, RNF-09, RNF-12, RNF-13 |  |  |  |
+| **Descripción:** |  | Autentica cliente y administrador por usuario o correo y contraseña; root por identificador configurado. Aplica bloqueo temporal y dirige cada rol a su destino autorizado. **Requisitos relacionados (SRS):** RF-02, RF-07, RF-53, RNF-09 |  |  |
 | **Disparador:** |  | El usuario selecciona «Iniciar sesión» en la navegación principal. |  |  |  |
 | **Precondiciones:** |  | El usuario está registrado en el sistema. El usuario no tiene una sesión activa. |  |  |  |
-| **Poscondiciones:** |  | Existe una sesión activa asociada al usuario y a su rol. El sistema habilita únicamente las funciones permitidas para ese rol y registra el acceso en el registro de actividad. |  |  |  |
+| **Poscondiciones:** |  | Se crea sesión y se registra el acceso. El cliente va a su intención de reserva o a /; el administrador va a /admin/dashboard; root cambia la contraseña inicial si corresponde. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona la opción «Iniciar sesión». |  | **2** | Muestra el formulario de autenticación. |  |
@@ -179,7 +186,7 @@
 | **ID del caso de uso:** |  | **CU-03** |  |  |  |
 | **Nombre del caso de uso:** |  | **Cerrar sesión** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente**,  **Administrador**,  **Root** |  |  |  |
 | **Descripción:** |  | Finaliza la sesión activa de un usuario y retira el acceso a las funciones propias de su rol. **Requisitos relacionados (SRS):** RF-02, RNF-12, RNF-13 |  |  |  |
@@ -207,7 +214,7 @@
 | **ID del caso de uso:** |  | **CU-04** |  |  |  |
 | **Nombre del caso de uso:** |  | **Editar perfil** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente**,  **Administrador** |  |  |  |
 | **Descripción:** |  | Permite que un usuario registrado actualice en cualquier momento sus datos personales, su contraseña y su imagen, manteniendo la unicidad del DNI, el correo electrónico y el usuario. **Requisitos relacionados (SRS):** RF-03, RNF-07 |  |  |  |
@@ -238,7 +245,7 @@
 | **ID del caso de uso:** |  | **CU-05** |  |  |  |
 | **Nombre del caso de uso:** |  | **Cambiar contraseña del root** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Root** |  |  |  |
 | **Descripción:** |  | Permite al usuario root editar su contraseña. Se recomienda exigir este cambio en el primer acceso para reemplazar la contraseña inicial. **Requisitos relacionados (SRS):** RF-04, RNF-07, RNF-13 |  |  |  |
@@ -268,7 +275,7 @@
 | **ID del caso de uso:** |  | **CU-06** |  |  |  |
 | **Nombre del caso de uso:** |  | **Crear usuario administrador** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Root** |  |  |  |
 | **Descripción:** |  | Permite al root crear cuentas de usuario con rol Administrador; ningún otro rol puede hacerlo. El administrador completa después su registro (CU-07). **Requisitos relacionados (SRS):** RF-05, RF-07, RNF-09, RNF-13 |  |  |  |
@@ -298,7 +305,7 @@
 | **ID del caso de uso:** |  | **CU-07** |  |  |  |
 | **Nombre del caso de uso:** |  | **Completar registro del administrador** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
 | **Descripción:** |  | Permite que el administrador complete su registro con los mismos campos de un cliente (incluida la imagen opcional) y los edite posteriormente. **Requisitos relacionados (SRS):** RF-06, RF-03 |  |  |  |
@@ -326,13 +333,13 @@
 | **ID del caso de uso:** |  | **CU-08** |  |  |  |
 | **Nombre del caso de uso:** |  | **Programar vuelo nacional** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
-| **Descripción:** |  | Permite programar un vuelo nacional desde y hacia cualquier capital principal del país, tomada de un catálogo de ciudades parametrizable. **Requisitos relacionados (SRS):** RF-09, RF-10, RF-07, RNF-13, RNF-22 |  |  |  |
+| **Descripción:** |  | Programa un vuelo nacional sobre una ruta directa activa de la red colombiana. La búsqueda puede combinar rutas compatibles con una sola escala. **Requisitos relacionados (SRS):** RF-09, RF-10, RF-12 |  |  |
 | **Disparador:** |  | El administrador selecciona «Programar vuelo» y elige el tipo Nacional en el panel de administración. |  |  |  |
-| **Precondiciones:** |  | El administrador ha iniciado sesión. El catálogo de ciudades capitales está configurado. |  |  |  |
-| **Poscondiciones:** |  | El vuelo queda registrado con un código consecutivo autogenerado y estado Programado. El vuelo tiene capacidad para 150 pasajeros: sillas 1 a 25 de primera clase y 26 a 150 de clase económica. El vuelo queda publicado en noticias y en la navegación principal (CU-10). |  |  |  |
+| **Precondiciones:** |  | El actor es administrador. Origen y destino son ciudades nacionales distintas y existe una ruta activa entre ellas. |  |  |
+| **Poscondiciones:** |  | Se crea vuelo PROGRAMADO con tiempos locales, tarifas por clase, capacidad inicial y noticia relacionada. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona «Programar vuelo» y elige el tipo Nacional. |  | **2** | Muestra el formulario con las ciudades del catálogo y los campos obligatorios; el código consecutivo se genera automáticamente. |  |
@@ -359,13 +366,13 @@
 | **ID del caso de uso:** |  | **CU-09** |  |  |  |
 | **Nombre del caso de uso:** |  | **Programar vuelo internacional** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
-| **Descripción:** |  | Permite programar un vuelo internacional directo desde una ciudad de origen autorizada (Pereira, Bogotá, Medellín, Cali o Cartagena) hacia una de destino autorizada (Madrid, Londres, New York, Buenos Aires o Miami), expresando la llegada en la hora local del destino. **Requisitos relacionados (SRS):** RF-09, RF-11, RF-12, RF-07, RNF-13, RNF-22 |  |  |  |
+| **Descripción:** |  | Programa un vuelo internacional directo según rutas activas; los extremos colombianos habilitados son Bogotá o Medellín. Desde otras ciudades se requiere una escala. **Requisitos relacionados (SRS):** RF-09, RF-11, RF-12, RF-52 |  |  |
 | **Disparador:** |  | El administrador selecciona «Programar vuelo» y elige el tipo Internacional en el panel de administración. |  |  |  |
-| **Precondiciones:** |  | El administrador ha iniciado sesión. Los datos de husos horarios (incluido el horario de verano) están disponibles. |  |  |  |
-| **Poscondiciones:** |  | El vuelo directo queda registrado con código autogenerado, estado Programado y llegada en la hora local del destino. El vuelo tiene capacidad para 250 pasajeros: sillas 1 a 50 de primera clase y 51 a 250 de clase económica. El vuelo queda publicado en noticias y en la navegación principal (CU-10). |  |  |  |
+| **Precondiciones:** |  | El actor es administrador. Existe una ruta internacional directa activa entre el hub colombiano permitido y una ciudad internacional del catálogo. |  |  |
+| **Poscondiciones:** |  | El vuelo PROGRAMADO guarda horas locales, tarifas y capacidades por clase. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona «Programar vuelo» y elige el tipo Internacional. |  | **2** | Muestra el formulario con las ciudades de origen y de destino autorizadas y los campos obligatorios. |  |
@@ -394,7 +401,7 @@
 | **ID del caso de uso:** |  | **CU-10** |  |  |  |
 | **Nombre del caso de uso:** |  | **Publicar vuelo o promoción en noticias** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
 | **Descripción:** |  | Agrega un vuelo recién programado al submódulo de noticias y muestra en la navegación principal una imagen alusiva con su información (origen, destino, fecha, hora y costo). También anuncia en noticias las promociones aplicadas a un vuelo. **Requisitos relacionados (SRS):** RF-17, RF-18 |  |  |  |
@@ -423,13 +430,13 @@
 | **ID del caso de uso:** |  | **CU-11** |  |  |  |
 | **Nombre del caso de uso:** |  | **Editar vuelo** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
 | **Descripción:** |  | Permite editar los datos de un vuelo siempre que no haya sucedido y no tenga tiquetes vendidos ni reservas vigentes (supuesto 3 del Apéndice D del SRS). **Requisitos relacionados (SRS):** RF-13, RF-12, RF-07, RNF-13 |  |  |  |
 | **Disparador:** |  | El administrador selecciona «Editar» sobre un vuelo programado. |  |  |  |
-| **Precondiciones:** |  | El administrador ha iniciado sesión. Existe el vuelo en estado Programado. |  |  |  |
-| **Poscondiciones:** |  | Los cambios quedan guardados y se reflejan en la noticia y en la navegación principal. Si el vuelo es internacional, la llegada queda recalculada en la hora local del destino. |  |  |  |
+| **Precondiciones:** |  | El actor es administrador. El vuelo existe, está PROGRAMADO, no tiene tiquetes vendidos ni reservas vigentes y los cambios conservan una ruta activa. |  |  |
+| **Poscondiciones:** |  | El vuelo queda editado. El servidor bloquea ventas o reservas activas; primera clase se recalcula a 1,5 veces la económica mientras no se edite manualmente y nunca puede ser inferior. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Busca y selecciona el vuelo que desea editar. |  | **2** | Verifica que el vuelo no haya sucedido y que no tenga tiquetes vendidos ni reservas vigentes. |  |
@@ -457,13 +464,13 @@
 | **ID del caso de uso:** |  | **CU-12** |  |  |  |
 | **Nombre del caso de uso:** |  | **Cancelar vuelo** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
 | **Descripción:** |  | Permite cancelar un vuelo que aún no se ha realizado: cambia su estado a Cancelado, lo conserva en el histórico y notifica por correo electrónico a los viajeros afectados. **Requisitos relacionados (SRS):** RF-14, RF-07, RNF-13, RNF-17 |  |  |  |
 | **Disparador:** |  | El administrador selecciona «Cancelar vuelo» sobre un vuelo programado. |  |  |  |
 | **Precondiciones:** |  | El administrador ha iniciado sesión. El vuelo está en estado Programado y aún no se ha realizado. |  |  |  |
-| **Poscondiciones:** |  | El vuelo queda en estado Cancelado y se conserva en el histórico. Las reservas vigentes del vuelo quedan canceladas y sus cupos liberados. Los viajeros con tiquetes comprados reciben un correo con la notificación y pueden elegir reintegro o reubicación (CU-13). |  |  |  |
+| **Poscondiciones:** |  | El vuelo queda CANCELADO; se desactivan noticias y promociones y se cancelan reservas vigentes. Los tiquetes PAGADOS se conservan con su valor para resolverlos con cada cliente; se encola la notificación. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona el vuelo que desea cancelar. |  | **2** | Verifica que el vuelo no se haya realizado y muestra su resumen, junto con el número de tiquetes vendidos y de reservas vigentes. |  |
@@ -489,7 +496,7 @@
 | **ID del caso de uso:** |  | **CU-13** |  |  |  |
 | **Nombre del caso de uso:** |  | **Elegir reintegro o reubicación por vuelo cancelado** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
 | **Descripción:** |  | Permite al cliente cuyo vuelo fue cancelado optar entre el reintegro del dinero y la reubicación de sus viajeros en un vuelo de otra fecha y hora con el mismo origen y destino. **Requisitos relacionados (SRS):** RF-15, RF-38, RNF-14 |  |  |  |
@@ -521,7 +528,7 @@
 | **ID del caso de uso:** |  | **CU-14** |  |  |  |
 | **Nombre del caso de uso:** |  | **Consultar vuelos realizados** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
 | **Descripción:** |  | Permite al administrador consultar el archivo de vuelos realizados, que no pueden ser modificados. **Requisitos relacionados (SRS):** RF-16, RF-07 |  |  |  |
@@ -550,13 +557,13 @@
 | **ID del caso de uso:** |  | **CU-15** |  |  |  |
 | **Nombre del caso de uso:** |  | **Archivar vuelos realizados** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Planificador de tareas** |  |  |  |
-| **Descripción:** |  | Proceso automático que, cada vez que se lleva a cabo un vuelo, lo almacena en la categoría de vuelos realizados e impide su modificación. **Requisitos relacionados (SRS):** RF-16, RNF-13, RNF-14 |  |  |  |
-| **Disparador:** |  | El planificador detecta vuelos programados cuya fecha y hora de salida ya transcurrieron. |  |  |  |
-| **Precondiciones:** |  | Existe al menos un vuelo en estado Programado cuya fecha y hora de salida ya transcurrieron. |  |  |  |
-| **Poscondiciones:** |  | El vuelo queda en estado Realizado y almacenado en la categoría de vuelos realizados. El vuelo no puede editarse ni cancelarse, y deja de recibir reservas y compras. |  |  |  |
+| **Descripción:** |  | Una tarea programada cambia a REALIZADO los vuelos PROGRAMADO cuya llegada local ya ocurrió y desactiva sus noticias. **Requisitos relacionados (SRS):** RF-16, RNF-13, RNF-14 |  |  |
+| **Disparador:** |  | El cron protegido /api/cron/archivar-vuelos invoca el proceso cada cinco minutos. |  |  |
+| **Precondiciones:** |  | El endpoint recibe CRON_SECRET y hay vuelos cuya hora local de llegada ya transcurrió. |  |  |
+| **Poscondiciones:** |  | El vuelo queda REALIZADO y no admite nuevas operaciones. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | El planificador ejecuta la verificación periódica de vuelos. |  | **2** | Identifica los vuelos programados cuya fecha y hora de salida ya transcurrieron. |  |
@@ -579,13 +586,13 @@
 | **ID del caso de uso:** |  | **CU-16** |  |  |  |
 | **Nombre del caso de uso:** |  | **Aplicar promoción a cupos disponibles** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Administrador** |  |  |  |
-| **Descripción:** |  | Permite aplicar, al editar los tiquetes de un vuelo, una promoción sobre el valor por persona únicamente para los cupos disponibles, y anunciarla en el submódulo de noticias. **Requisitos relacionados (SRS):** RF-18, RF-07, RNF-13 |  |  |  |
+| **Descripción:** |  | El administrador aplica una promoción a cupos libres de una clase y define su tarifa y vencimiento. Se permiten promociones de una en una por vuelo. **Requisitos relacionados (SRS):** RF-18 |  |  |
 | **Disparador:** |  | El administrador selecciona «Editar tiquetes» y luego «Aplicar promoción» sobre un vuelo programado. |  |  |  |
 | **Precondiciones:** |  | El administrador ha iniciado sesión. El vuelo está en estado Programado y tiene cupos disponibles. |  |  |  |
-| **Poscondiciones:** |  | La promoción queda asociada a los cupos disponibles indicados; los tiquetes ya vendidos conservan el valor pagado. La promoción queda anunciada en el submódulo de noticias. |  |  |  |
+| **Poscondiciones:** |  | Los cupos libres recuperan tarifa base al agotarse o desactivarse; los tiquetes vendidos conservan el valor pagado. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona el vuelo y la opción «Editar tiquetes». |  | **2** | Muestra el costo actual por persona y los cupos disponibles por clase. |  |
@@ -611,13 +618,13 @@
 | **ID del caso de uso:** |  | **CU-17** |  |  |  |
 | **Nombre del caso de uso:** |  | **Reservar tiquetes** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Permite al cliente retener cupos de un vuelo hasta por 24 horas sin pagar, registrando los datos de los viajeros, la clase de servicio y el tipo de trayecto. Genera un código para gestionar la reserva. **Requisitos relacionados (SRS):** RF-19, RF-23, RF-24, RF-25, RF-26, RF-27, RF-28, RF-29, RF-08, RNF-14 |  |  |  |
+| **Descripción:** |  | El cliente crea una reserva con viajeros, clase y trayecto. Cada tramo puede ser directo o tener una escala; se retienen cupos hasta el vencimiento. **Requisitos relacionados (SRS):** RF-19, RF-23 a RF-29, RF-52, RF-56 |  |  |
 | **Disparador:** |  | El cliente selecciona «Reservar» sobre un vuelo, desde los resultados de búsqueda o la navegación principal. |  |  |  |
 | **Precondiciones:** |  | El actor ha iniciado sesión con rol Cliente (el root y el administrador no pueden reservar). El vuelo está en estado Programado y tiene cupos disponibles en la clase deseada. |  |  |  |
-| **Poscondiciones:** |  | Los cupos quedan retenidos hasta por 24 horas (o menos si el vuelo sale antes) y la reserva queda Vigente. Cada viajero tiene una silla asignada de forma aleatoria dentro de la clase elegida y la reserva cuenta con un código de gestión. La reserva aparece en «Mis compras y reservas». |  |  |  |
+| **Poscondiciones:** |  | Se crea reserva_compra de tipo RESERVA, se asignan sillas y se retienen cupos. Vence como máximo en 24 horas o una hora antes de la salida más próxima. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona «Reservar» sobre el vuelo deseado. |  | **2** | Verifica el rol del usuario y la disponibilidad de cupos, y solicita la cantidad de tiquetes, la clase de servicio (primera o económica) y el tipo de trayecto (único o completo). |  |
@@ -648,28 +655,28 @@
 | **ID del caso de uso:** |  | **CU-18** |  |  |  |
 | **Nombre del caso de uso:** |  | **Comprar tiquetes** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Permite al cliente comprar tiquetes de un vuelo: selección del vuelo, datos de los viajeros, clase y tipo de trayecto, carrito, pago y confirmación. Al finalizar se envía el código de reserva por correo a todos los viajeros. **Requisitos relacionados (SRS):** RF-21, RF-22, RF-23, RF-24, RF-25, RF-26, RF-27, RF-28, RF-29, RF-30, RF-08, RNF-02, RNF-14, RNF-34 |  |  |  |
+| **Descripción:** |  | El cliente inicia la compra desde un vuelo. El flujo compartido registra viajeros y crea una reserva persistida; al pagarla se convierte en compra. No existe entidad carrito independiente. **Requisitos relacionados (SRS):** RF-21 a RF-30, RF-52, RF-54, RF-56 |  |  |
 | **Disparador:** |  | El cliente selecciona «Comprar» sobre un vuelo, desde los resultados de búsqueda o la navegación principal. |  |  |  |
 | **Precondiciones:** |  | El actor ha iniciado sesión con rol Cliente (el root y el administrador no pueden comprar). El vuelo está en estado Programado y tiene cupos disponibles en la clase deseada. |  |  |  |
-| **Poscondiciones:** |  | La compra queda pagada y registrada; los cupos quedan vendidos y cada viajero tiene una silla asignada de forma aleatoria dentro de su clase. Se genera un código de reserva y se envía por correo electrónico a todos los viajeros incluidos. La compra aparece en el histórico del cliente. |  |  |  |
+| **Poscondiciones:** |  | La reserva queda COMPRA/PAGADA con viajeros, sillas y valores; el pago se registra y se encolan correos de confirmación. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona «Comprar» sobre el vuelo deseado. |  | **2** | Verifica el rol del usuario y la disponibilidad de cupos, y solicita la cantidad de tiquetes, la clase de servicio (primera o económica) y el tipo de trayecto (único o completo). |  |
 | **3** | Indica la cantidad de tiquetes (máximo 5), la clase de servicio y el tipo de trayecto. |  | **4** | Valida que la suma de compras y reservas vigentes del cliente en el vuelo no supere 5 tiquetes y que existan cupos suficientes en la clase elegida. |  |
 |  |  |  | **5** | Muestra el formulario de datos de cada viajero (documento, nombres, apellidos, fecha de nacimiento, género, teléfono, correo electrónico, y nombre y teléfono de un contacto), todos obligatorios. |  |
-| **6** | Diligencia los datos de todos los viajeros y selecciona «Agregar al carrito». |  | **7** | Valida que ningún documento se repita en el vuelo y que los menores viajen con al menos un adulto. |  |
-|  |  |  | **8** | Agrega la compra al carrito, retiene temporalmente los cupos (15 minutos, configurable) y muestra el detalle y el total. |  |
-| **9** | Revisa el carrito y selecciona «Pagar». |  | **10** | Muestra los términos y condiciones de compra, cancelación y reintegro, y solicita elegir el medio de pago (saldo o tarjeta registrada). |  |
+| **6** | Diligencia los datos de los viajeros y confirma la creación de la reserva. |  | **7** | Valida que ningún documento se repita en el vuelo y que los menores viajen con al menos un adulto. |  |
+|  |  |  | **8** | Crea una reserva persistida, asigna sillas y retiene cupos hasta 24 horas o una hora antes de la salida más próxima. |  |
+| **9** | Revisa la reserva y continúa a la pasarela para pagarla. |  | **10** | Muestra los términos y condiciones de compra, cancelación y reintegro, y solicita elegir el medio de pago (saldo o tarjeta registrada). |  |
 | **11** | Acepta los términos, elige el medio de pago y confirma. |  | **12** | Ejecuta CU-26 para procesar el pago. |  |
 |  |  |  | **13** | Confirma la compra, vende los cupos y asigna las sillas de forma aleatoria dentro de la clase elegida (CU-31). |  |
 |  |  |  | **14** | Genera el código de reserva, lo envía por correo electrónico a todos los viajeros y muestra la confirmación. |  |
 | **Flujos alternativos** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **FA1.1** | ***FA1 · Paso 3: El cliente elige el trayecto completo (origen–destino–origen)*** Selecciona además el vuelo de regreso. |  | **FA1.2** | Aplica las validaciones de cupos, límite de tiquetes y sillas de forma independiente en cada uno de los dos vuelos. |  |
-| **FA2.1** | ***FA2 · Paso 9: El cliente modifica o elimina tiquetes del carrito*** Edita los datos de un viajero o elimina tiquetes del carrito. |  | **FA2.2** | Vuelve a validar las reglas, recalcula el total, actualiza la retención de cupos y regresa al paso 9\. |  |
+| **FA2.1** | ***FA2 · Paso 9: El cliente cambia los viajeros antes del pago*** Cancela la reserva y crea otra con los datos corregidos. |  | **FA2.2** | Vuelve a validar las reglas, recalcula el total, actualiza la retención de cupos y regresa al paso 9\. |  |
 | **Excepciones** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 |  |  |  | **EX1.1** | ***EX1 · Paso 1: Visitante sin sesión iniciada*** Solicita registrarse (CU-01) o iniciar sesión (CU-02) antes de continuar con la reserva o la compra. |  |
@@ -691,13 +698,13 @@
 | **ID del caso de uso:** |  | **CU-19** |  |  |  |
 | **Nombre del caso de uso:** |  | **Convertir reserva en compra** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Permite pagar una reserva vigente antes de que expire, convirtiéndola en compra y conservando los cupos y las sillas asignados. **Requisitos relacionados (SRS):** RF-33, RF-30, RF-37, RNF-17 |  |  |  |
+| **Descripción:** |  | El cliente paga una reserva propia vigente desde la pasarela segura. La operación conserva sus tiquetes y sillas. **Requisitos relacionados (SRS):** RF-33, RF-30, RF-37 |  |  |
 | **Disparador:** |  | El cliente selecciona «Pagar reserva» en «Mis compras y reservas». |  |  |  |
-| **Precondiciones:** |  | El cliente ha iniciado sesión. La reserva está Vigente: no ha vencido su plazo ni ha sido cancelada. |  |  |  |
-| **Poscondiciones:** |  | La reserva queda convertida en compra, conservando sus cupos y sillas. Se envía el código de reserva por correo electrónico a todos los viajeros. El pago queda registrado en el módulo de gestión financiera. |  |  |  |
+| **Precondiciones:** |  | El cliente autenticado es propietario de la reserva, que sigue vigente y se autoriza mediante contexto firmado. |  |  |
+| **Poscondiciones:** |  | La reserva pasa a COMPRA/PAGADA; los tiquetes y sillas no se reasignan y pago y movimiento financiero usan la misma referencia cuando hay movimiento. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona una reserva vigente y la opción «Pagar reserva». |  | **2** | Muestra el detalle de la reserva (vuelo, viajeros, sillas, valor total y vencimiento) y los términos y condiciones. |  |
@@ -722,13 +729,13 @@
 | **ID del caso de uso:** |  | **CU-20** |  |  |  |
 | **Nombre del caso de uso:** |  | **Cancelar compra** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
 | **Descripción:** |  | Permite al cliente cancelar una compra hasta 1 hora antes de la salida del vuelo; el sistema reintegra el dinero, libera los cupos y marca la compra como Cancelada. **Requisitos relacionados (SRS):** RF-31, RF-38, RNF-14 |  |  |  |
 | **Disparador:** |  | El cliente selecciona «Cancelar compra» en «Mis compras y reservas». |  |  |  |
-| **Precondiciones:** |  | El cliente ha iniciado sesión. La compra no está cancelada y faltan al menos 60 minutos para la salida del vuelo. |  |  |  |
-| **Poscondiciones:** |  | La compra queda en estado Cancelada y se conserva en el histórico. El dinero queda reintegrado y el movimiento registrado. Los cupos y las sillas de la compra quedan libres. |  |  |  |
+| **Precondiciones:** |  | La compra pertenece al cliente, todos sus vuelos están PROGRAMADO, no existe check-in y falta al menos una hora para cada salida. |  |  |
+| **Poscondiciones:** |  | Se cancelan los tiquetes y se acredita a la cuenta financiera el valor pagado, con movimiento asociado. No se permite doble reintegro. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona la compra que desea cancelar. |  | **2** | Verifica que falte al menos 1 hora para la salida del vuelo y muestra el detalle de la compra y el valor que será reintegrado. |  |
@@ -753,7 +760,7 @@
 | **ID del caso de uso:** |  | **CU-21** |  |  |  |
 | **Nombre del caso de uso:** |  | **Cancelar reserva** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
 | **Descripción:** |  | Permite al cliente cancelar una reserva mientras esté vigente (hasta 24 horas); el sistema libera los cupos retenidos. **Requisitos relacionados (SRS):** RF-32, RNF-13 |  |  |  |
@@ -781,10 +788,10 @@
 | **ID del caso de uso:** |  | **CU-22** |  |  |  |
 | **Nombre del caso de uso:** |  | **Consultar histórico de compras** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Permite al cliente consultar el histórico de sus compras realizadas o canceladas (fecha, vuelo, viajeros, valor y estado), además de sus reservas vigentes. **Requisitos relacionados (SRS):** RF-34 |  |  |  |
+| **Descripción:** |  | El cliente consulta sus reservas en /mis-reservas y sus tiquetes comprados en /mis-vuelos, con estados, tramos, sillas, valor y acciones disponibles según cada registro. **Requisitos relacionados (SRS):** RF-34 |  |  |
 | **Disparador:** |  | El cliente selecciona «Mis compras y reservas». |  |  |  |
 | **Precondiciones:** |  | El cliente ha iniciado sesión. |  |  |  |
 | **Poscondiciones:** |  | El cliente visualiza sus compras y reservas con su estado actual. |  |  |  |
@@ -809,13 +816,13 @@
 | **ID del caso de uso:** |  | **CU-23** |  |  |  |
 | **Nombre del caso de uso:** |  | **Liberar reservas vencidas** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Planificador de tareas** |  |  |  |
-| **Descripción:** |  | Proceso automático que libera los cupos de las reservas cuya vigencia terminó (24 horas, o menos si el vuelo sale antes) sin convertirse en compra, y las marca como expiradas. **Requisitos relacionados (SRS):** RF-20, RNF-06, RNF-14 |  |  |  |
-| **Disparador:** |  | El planificador ejecuta la verificación periódica de reservas, con una frecuencia que garantiza la liberación en un máximo de 5 minutos tras el vencimiento. |  |  |  |
+| **Descripción:** |  | Una tarea cron expira reservas vencidas y procesa la cola de correos pendientes. **Requisitos relacionados (SRS):** RF-20, RF-30, RNF-06, RNF-17 |  |  |
+| **Disparador:** |  | El cron /api/cron/limpieza-operaciones corre cada cinco minutos con CRON_SECRET. |  |  |
 | **Precondiciones:** |  | Existen reservas Vigentes cuyo plazo de vigencia ya venció. |  |  |  |
-| **Poscondiciones:** |  | Las reservas vencidas quedan en estado Expirada. Sus cupos y sillas quedan libres para otros clientes. |  |  |  |
+| **Poscondiciones:** |  | Las reservas vencidas liberan cupos. Los mensajes no entregados permanecen en cola con hasta cinco intentos. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | El planificador ejecuta la verificación periódica de reservas. |  | **2** | Identifica las reservas Vigentes cuyo vencimiento ya transcurrió. |  |
@@ -838,22 +845,22 @@
 | **ID del caso de uso:** |  | **CU-24** |  |  |  |
 | **Nombre del caso de uso:** |  | **Gestionar tarjetas** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Permite al cliente registrar, editar y eliminar tarjetas de crédito y débito, validando el formato del número. No se almacena el código de verificación (CVV) y solo se muestran los últimos cuatro dígitos. **Requisitos relacionados (SRS):** RF-35, RNF-10, RNF-32 |  |  |  |
+| **Descripción:** |  | Permite registrar y eliminar tarjetas guardando token HMAC, franquicia, titular, tipo, vencimiento y últimos cuatro dígitos, sin almacenar PAN ni CVV. **Requisitos relacionados (SRS):** RF-35, RNF-10 |  |  |
 | **Disparador:** |  | El cliente selecciona «Gestión financiera» y luego «Tarjetas». |  |  |  |
 | **Precondiciones:** |  | El cliente ha iniciado sesión. |  |  |  |
-| **Poscondiciones:** |  | La tarjeta queda registrada con el número cifrado o tokenizado, sin CVV, y disponible como medio de pago. La interfaz muestra únicamente los últimos cuatro dígitos de cada tarjeta. |  |  |  |
+| **Poscondiciones:** |  | La tarjeta queda asociada al cliente y disponible para recargas y pagos. El número completo no se puede recuperar del token. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona «Gestión financiera» y luego «Tarjetas». |  | **2** | Muestra las tarjetas registradas (últimos cuatro dígitos) y la opción «Agregar tarjeta». |  |
 | **3** | Selecciona «Agregar tarjeta» e ingresa el tipo (crédito o débito), el titular, el número y el vencimiento. |  | **4** | Valida el formato del número, el tipo de tarjeta y que no esté vencida. |  |
-|  |  |  | **5** | Almacena la tarjeta cifrando o tokenizando el número, sin guardar el CVV, y registra la acción. |  |
+|  |  |  | **5** | Almacena la tarjeta creando un token HMAC y guardando franquicia y últimos cuatro, sin guardar el CVV, y registra la acción. |  |
 |  |  |  | **6** | Muestra la tarjeta agregada con sus últimos cuatro dígitos. |  |
 | **Flujos alternativos** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
-| **FA1.1** | ***FA1 · Paso 3: El cliente edita una tarjeta*** Selecciona «Editar» sobre una tarjeta y modifica el titular o el vencimiento. |  | **FA1.2** | Valida los datos, actualiza la tarjeta y confirma el cambio. |  |
+| **FA1.1** | ***FA1 · Paso 3: El cliente revisa sus tarjetas*** Conserva el medio o decide eliminarlo. |  | **FA1.2** | Mantiene la tarjeta registrada sin cambios. |  |
 | **FA2.1** | ***FA2 · Paso 3: El cliente elimina una tarjeta*** Selecciona «Eliminar» sobre una tarjeta y confirma. |  | **FA2.2** | Elimina la tarjeta y deja de ofrecerla como medio de pago. |  |
 | **Excepciones** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
@@ -868,12 +875,12 @@
 | **ID del caso de uso:** |  | **CU-25** |  |  |  |
 | **Nombre del caso de uso:** |  | **Gestionar saldo** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Permite al cliente consultar su saldo y los movimientos de su cuenta financiera (recargas, débitos y reintegros) y agregar saldo a su cuenta. **Requisitos relacionados (SRS):** RF-36, RNF-14 |  |  |  |
+| **Descripción:** |  | Permite consultar saldo y movimientos y recargar con una tarjeta registrada. Cada recarga genera pago y movimiento RECARGA con referencia. **Requisitos relacionados (SRS):** RF-36 |  |  |
 | **Disparador:** |  | El cliente selecciona «Gestión financiera» y luego «Saldo». |  |  |  |
-| **Precondiciones:** |  | El cliente ha iniciado sesión. El cliente tiene al menos una tarjeta registrada para agregar saldo. |  |  |  |
+| **Precondiciones:** |  | El cliente autenticado tiene cuenta financiera; para recargar requiere una tarjeta registrada. |  |  |
 | **Poscondiciones:** |  | El cliente visualiza su saldo y sus movimientos actualizados. Si agregó saldo, el saldo aumenta y queda un movimiento de recarga que no puede modificarse. |  |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
@@ -900,13 +907,13 @@
 | **ID del caso de uso:** |  | **CU-26** |  |  |  |
 | **Nombre del caso de uso:** |  | **Pagar compra** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Procesa el pago de un carrito o de una reserva con el saldo del cliente o con una tarjeta registrada, de forma atómica: o se completa toda la operación o no se modifica nada. **Requisitos relacionados (SRS):** RF-37, RNF-10, RNF-13, RNF-14 |  |  |  |
+| **Descripción:** |  | Procesa pagos de reservas con saldo o tarjeta registrada mediante autorización simulada. Los pagos aceptados se guardan en pago y movimiento_financiero con la misma referencia. **Requisitos relacionados (SRS):** RF-37, RNF-10, RNF-14 |  |  |
 | **Disparador:** |  | El cliente confirma el pago en la compra (CU-18) o en la conversión de una reserva (CU-19). |  |  |  |
-| **Precondiciones:** |  | El cliente ha iniciado sesión. Hay un carrito o una reserva vigente pendiente de pago, con cupos retenidos. |  |  |  |
-| **Poscondiciones:** |  | El valor queda descontado del saldo o cargado a la tarjeta, y el movimiento queda registrado. Si el pago falla, no se modifica ningún dato financiero y el caso de uso que lo invocó recibe el rechazo. |  |  |  |
+| **Precondiciones:** |  | El cliente ha iniciado sesión. Existe una reserva vigente pendiente de pago, con cupos retenidos. |  |  |  |
+| **Poscondiciones:** |  | La reserva se convierte en compra; el pago queda contabilizado. Solo se debita el saldo cuando se elige saldo y no se contacta un procesador bancario. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Elige el medio de pago: saldo o tarjeta registrada. |  | **2** | Calcula el valor total (con las promociones vigentes aplicadas) y verifica los fondos o la validez de la tarjeta. |  |
@@ -917,8 +924,8 @@
 | **FA1.1** | ***FA1 · Paso 1: El cliente necesita agregar saldo antes de pagar*** Selecciona «Agregar saldo». |  | **FA1.2** | Abre la gestión de saldo (CU-25) y, al terminar, regresa al paso 1 con el saldo actualizado. |  |
 | **Excepciones** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
-|  |  |  | **EX1.1** | ***EX1 · Paso 2: Saldo insuficiente*** Informa que el saldo no alcanza, sugiere agregar saldo o usar una tarjeta, rechaza la compra y libera los cupos retenidos del carrito. |  |
-|  |  |  | **EX2.1** | ***EX2 · Paso 4: La tarjeta es rechazada o falla la operación*** Revierte la operación (todo o nada), no modifica ningún dato financiero, rechaza la compra y libera los cupos retenidos del carrito. |  |
+|  |  |  | **EX1.1** | ***EX1 · Paso 2: Saldo insuficiente*** Informa que el saldo no alcanza, sugiere agregar saldo o usar una tarjeta, rechaza la compra y mantiene la reserva vigente hasta su vencimiento. |  |
+|  |  |  | **EX2.1** | ***EX2 · Paso 4: La tarjeta es rechazada o falla la operación*** Revierte la operación (todo o nada), no modifica ningún dato financiero, rechaza la compra y mantiene la reserva vigente hasta su vencimiento. |  |
 | **Inclusiones:** |  | Ninguna |  |  |  |
 | **Prioridad:** |  |  **Alta**  |  |  |  |
 
@@ -929,13 +936,13 @@
 | **ID del caso de uso:** |  | **CU-27** |  |  |  |
 | **Nombre del caso de uso:** |  | **Reintegrar dinero** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
 | **Descripción:** |  | Devuelve al cliente el valor pagado cuando se cancela una compra, o cuando se cancela un vuelo y el pasajero opta por el reintegro, acreditándolo a su saldo y registrando el movimiento. **Requisitos relacionados (SRS):** RF-38, RNF-13, RNF-14 |  |  |  |
 | **Disparador:** |  | La cancelación de una compra (CU-20) o la elección de reintegro por vuelo cancelado (CU-13) solicita el reintegro. |  |  |  |
 | **Precondiciones:** |  | Existe una compra o un tiquete pagado, elegible para reintegro y aún no reintegrado. La cuenta financiera del cliente está activa. |  |  |  |
-| **Poscondiciones:** |  | El valor pagado queda acreditado en el saldo del cliente. El movimiento de reintegro queda registrado y no puede modificarse. |  |  |  |
+| **Poscondiciones:** |  | El reintegro se acredita al saldo de la cuenta financiera y genera un movimiento con referencia. No se devuelve directamente a la tarjeta. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Confirma la cancelación de la compra o elige el reintegro (desde CU-20 o CU-13). |  | **2** | Determina el valor pagado por los tiquetes afectados, sin considerar el valor actual del vuelo. |  |
@@ -944,7 +951,7 @@
 |  |  |  | **5** | Informa el valor reintegrado y el saldo resultante. |  |
 | **Flujos alternativos** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
-| **FA1.1** | ***FA1 · Paso 3: El cliente solicita la devolución a la tarjeta con la que pagó*** Indica que desea recibir el reintegro en su tarjeta. |  | **FA1.2** | Registra el reintegro hacia esa tarjeta en lugar de acreditarlo al saldo (supuesto 13 del Apéndice D del SRS). |  |
+| **FA1.1** | ***FA1 · Paso 3: El cliente solicita información del reintegro*** Consulta el saldo al que se acreditará el valor. |  | **FA1.2** | Confirma que el sistema acredita el reintegro a la cuenta financiera y registra el movimiento. |  |
 | **Excepciones** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 |  |  |  | **EX1.1** | ***EX1 · Paso 2: El tiquete o la compra ya fue reintegrado*** Rechaza la operación para evitar un doble reintegro e informa el estado actual. |  |
@@ -959,13 +966,13 @@
 | **ID del caso de uso:** |  | **CU-28** |  |  |  |
 | **Nombre del caso de uso:** |  | **Hacer check-in rápido** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Viajero** |  |  |  |
 | **Descripción:** |  | Permite que cada viajero confirme su presencia en un vuelo sin iniciar sesión, mediante el código de reserva recibido por correo electrónico o su documento de identidad. **Requisitos relacionados (SRS):** RF-39, RF-41, RF-44, RNF-22 |  |  |  |
 | **Disparador:** |  | El viajero selecciona «Check-in» en la navegación principal. |  |  |  |
-| **Precondiciones:** |  | El viajero tiene un tiquete comprado (no una reserva) en un vuelo que no está cancelado. La ventana de check-in del vuelo está abierta (apertura y cierre configurables). El viajero dispone del código de reserva o de su documento. |  |  |  |
-| **Poscondiciones:** |  | El tiquete queda con check-in realizado y la silla queda definitiva: ya no admite cambios. Se genera y se envía el pasabordo en PDF (CU-30). |  |  |  |
+| **Precondiciones:** |  | El tiquete es de una compra PAGADA y ACTIVA, el vuelo está PROGRAMADO y está dentro de la ventana de check-in (24 horas antes hasta 60 minutos antes por defecto). |  |  |
+| **Poscondiciones:** |  | Se marca el check-in, se genera token firmado para el pasabordo y se encola el correo; la silla ya no se puede cambiar. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Selecciona «Check-in» e ingresa el código de reserva o su número de documento. |  | **2** | Valida el código o el documento y localiza los tiquetes comprados del viajero. |  |
@@ -991,7 +998,7 @@
 | **ID del caso de uso:** |  | **CU-29** |  |  |  |
 | **Nombre del caso de uso:** |  | **Hacer check-in con identificación** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
 | **Descripción:** |  | Permite que un usuario registrado haga el check-in de los tiquetes que compró; si el viajero también es un usuario registrado, sus datos se autocompletan. **Requisitos relacionados (SRS):** RF-40, RF-41, RF-44, RNF-22 |  |  |  |
@@ -1023,10 +1030,10 @@
 | **ID del caso de uso:** |  | **CU-30** |  |  |  |
 | **Nombre del caso de uso:** |  | **Generar y enviar pasabordo** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Viajero** |  |  |  |
-| **Descripción:** |  | Genera el pasabordo en PDF del viajero una vez confirmado el check-in, lo envía por correo electrónico y permite su descarga. **Requisitos relacionados (SRS):** RF-41, RNF-05, RNF-17 |  |  |  |
+| **Descripción:** |  | Genera el pasabordo PDF bajo demanda mediante endpoint protegido con token firmado y envía el enlace seguro por correo. La base de datos guarda el token, no el archivo. **Requisitos relacionados (SRS):** RF-41 |  |  |
 | **Disparador:** |  | Se confirma el check-in en CU-28 o en CU-29. |  |  |  |
 | **Precondiciones:** |  | El tiquete tiene el check-in confirmado. El generador de PDF y el servicio de correo electrónico están disponibles. |  |  |  |
 | **Poscondiciones:** |  | Existe un PDF con el viajero, el vuelo, la fecha y hora, el origen y destino, la clase, la silla y el código de reserva. El pasabordo fue enviado al correo del viajero y está disponible para descarga. |  |  |  |
@@ -1038,7 +1045,7 @@
 |  |  |  | **5** | Habilita la descarga del pasabordo en la pantalla de confirmación. |  |
 | **Flujos alternativos** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
-| **FA1.1** | ***FA1 · Paso 5: El viajero descarga el pasabordo*** Selecciona «Descargar pasabordo». |  | **FA1.2** | Entrega el archivo PDF para su descarga. |  |
+| **FA1.1** | ***FA1 · Paso 5: El viajero descarga el pasabordo*** Selecciona «Descargar pasabordo». |  | **FA1.2** | Genera el PDF de forma dinámica y lo entrega por el endpoint protegido. |  |
 | **Excepciones** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 |  |  |  | **EX1.1** | ***EX1 · Paso 3: Falla el generador de PDF*** Mantiene el check-in realizado, informa que el pasabordo no pudo generarse y permite reintentar la generación. |  |
@@ -1053,11 +1060,11 @@
 | **ID del caso de uso:** |  | **CU-31** |  |  |  |
 | **Nombre del caso de uso:** |  | **Asignar silla inicial** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
 | **Descripción:** |  | Asigna de forma aleatoria una silla libre a cada viajero, dentro del rango de la clase elegida, al momento de la compra, la reserva o la reubicación. **Requisitos relacionados (SRS):** RF-42, RF-27, RF-29, RNF-14 |  |  |  |
-| **Disparador:** |  | Se confirma una reserva (CU-17), una compra (CU-18) o una reubicación (CU-13). |  |  |  |
+| **Disparador:** |  | La creación de una reserva asigna una silla libre de la clase elegida. El pago posterior conserva la asignación. |  |  |
 | **Precondiciones:** |  | El cliente eligió la clase de servicio de cada tiquete. Existen sillas libres en la clase elegida del vuelo. |  |  |  |
 | **Poscondiciones:** |  | Cada viajero tiene asignada una silla única y libre del vuelo, dentro del rango de su clase. |  |  |  |
 | **Flujo Normal** |  |  |  |  |  |
@@ -1083,13 +1090,13 @@
 | **ID del caso de uso:** |  | **CU-32** |  |  |  |
 | **Nombre del caso de uso:** |  | **Cambiar o confirmar silla** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Viajero**,  **Cliente** |  |  |  |
 | **Descripción:** |  | Permite confirmar la silla asignada o cambiarla una sola vez por otra libre de la misma clase, mediante un mapa de sillas gráfico e interactivo. Después del check-in no se permiten cambios. **Requisitos relacionados (SRS):** RF-43, RF-44, RF-42, RNF-04 |  |  |  |
 | **Disparador:** |  | El viajero o el cliente selecciona «Cambiar o confirmar silla» sobre un tiquete. |  |  |  |
 | **Precondiciones:** |  | El tiquete corresponde a una compra de un vuelo que no está cancelado ni realizado. El tiquete no tiene el check-in realizado. |  |  |  |
-| **Poscondiciones:** |  | La silla queda confirmada, o cambiada por otra libre de la misma clase. El tiquete registra el cambio realizado (máximo uno); confirmar la silla asignada no cuenta como cambio. |  |  |  |
+| **Poscondiciones:** |  | El cliente confirma la silla asignada o la cambia una vez por una libre de la misma clase. Tras check-in no puede cambiarla. |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
 | **1** | Ingresa con su código de reserva o desde «Mis compras y reservas» y selecciona «Cambiar o confirmar silla». |  | **2** | Muestra el mapa gráfico de la cabina de la clase comprada, distinguiendo las sillas libres, las ocupadas, la asignada y la seleccionada. |  |
@@ -1115,12 +1122,12 @@
 | **ID del caso de uso:** |  | **CU-33** |  |  |  |
 | **Nombre del caso de uso:** |  | **Gestionar suscripción a noticias** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
-| **Actores:** |  | **Cliente**,  **Administrador** |  |  |  |
-| **Descripción:** |  | Permite que un usuario registrado se suscriba al sistema de noticias, que muestra las promociones de vuelo vigentes, y cancele su suscripción. **Requisitos relacionados (SRS):** RF-45 |  |  |  |
+| **Actores:** |  | **Cliente** |  |  |
+| **Descripción:** |  | El cliente activa o cancela su propia suscripción. El estado suscripcion_noticias.activa controla la visibilidad del catálogo de promociones. **Requisitos relacionados (SRS):** RF-45 |  |  |
 | **Disparador:** |  | El usuario selecciona «Noticias» y luego «Suscribirme». |  |  |  |
-| **Precondiciones:** |  | El usuario ha iniciado sesión. El usuario no está suscrito al sistema de noticias. |  |  |  |
+| **Precondiciones:** |  | El actor inició sesión con rol Cliente. |  |  |
 | **Poscondiciones:** |  | El usuario queda suscrito al sistema de noticias. |  |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
@@ -1144,12 +1151,12 @@
 | **ID del caso de uso:** |  | **CU-34** |  |  |  |
 | **Nombre del caso de uso:** |  | **Consultar promociones vigentes** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Muestra a los usuarios suscritos las promociones y los vuelos programados vigentes, ocultando las promociones vencidas o sin cupos. **Requisitos relacionados (SRS):** RF-46, RF-18 |  |  |  |
+| **Descripción:** |  | El catálogo de promociones está disponible solo para clientes con suscripción activa. Se excluyen promociones vencidas, desactivadas o sin cupos. **Requisitos relacionados (SRS):** RF-46, RF-18 |  |  |
 | **Disparador:** |  | El usuario suscrito accede a «Noticias». |  |  |  |
-| **Precondiciones:** |  | El usuario ha iniciado sesión. El usuario está suscrito al sistema de noticias (CU-33). |  |  |  |
+| **Precondiciones:** |  | El cliente inició sesión y tiene suscripcion_noticias.activa = true. |  |  |
 | **Poscondiciones:** |  | El usuario visualiza las promociones y los vuelos programados vigentes. |  |  |  |
 | **Flujo Normal** |  |  |  |  |  |
 | **No** | **Actor** |  | **No** | **Acción** |  |
@@ -1174,7 +1181,7 @@
 | **ID del caso de uso:** |  | **CU-35** |  |  |  |
 | **Nombre del caso de uso:** |  | **Intercambiar mensajes con administradores** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente**,  **Administrador** |  |  |  |
 | **Descripción:** |  | Permite que los usuarios registrados intercambien mensajes con los administradores, quienes pueden consultar y responder las conversaciones, que quedan almacenadas. **Requisitos relacionados (SRS):** RF-47 |  |  |  |
@@ -1204,10 +1211,10 @@
 | **ID del caso de uso:** |  | **CU-36** |  |  |  |
 | **Nombre del caso de uso:** |  | **Buscar vuelos** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Visitante**,  **Cliente** |  |  |  |
-| **Descripción:** |  | Permite a visitantes y usuarios registrados buscar vuelos por cualquiera de los campos registrados al programarlos, de forma individual o combinada, y ver los cupos disponibles por clase y las promociones vigentes. **Requisitos relacionados (SRS):** RF-48, RF-49, RNF-01 |  |  |  |
+| **Descripción:** |  | Busca vuelos directos e itinerarios de hasta dos segmentos dentro de la red habilitada. Al inicio muestra vuelos futuros PROGRAMADO con cupos y filtros soportados; guarda las búsquedas. **Requisitos relacionados (SRS):** RF-48, RF-49, RF-52 |  |  |
 | **Disparador:** |  | El actor accede a «Buscar vuelos» desde la navegación principal. |  |  |  |
 | **Precondiciones:** |  | Existen vuelos programados en el sistema. |  |  |  |
 | **Poscondiciones:** |  | El actor visualiza los vuelos que cumplen los criterios, con sus cupos y promociones. Si el actor es cliente, la búsqueda queda registrada como insumo del módulo de recomendación. |  |  |  |
@@ -1236,10 +1243,10 @@
 | **ID del caso de uso:** |  | **CU-37** |  |  |  |
 | **Nombre del caso de uso:** |  | **Recibir recomendación de vuelos** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Cliente** |  |  |  |
-| **Descripción:** |  | Recomienda vuelos disponibles a un usuario registrado a partir de sus compras históricas y sus búsquedas, priorizando las rutas buscadas o compradas con mayor frecuencia. **Requisitos relacionados (SRS):** RF-50 |  |  |  |
+| **Descripción:** |  | Recomienda vuelos mediante reglas deterministas sobre hasta 100 búsquedas y 100 tiquetes comprados recientes; una compra pesa el doble, prioriza cuatro rutas y muestra hasta ocho vuelos. **Requisitos relacionados (SRS):** RF-50 |  |  |
 | **Disparador:** |  | El cliente accede a la sección de recomendaciones. |  |  |  |
 | **Precondiciones:** |  | El cliente ha iniciado sesión. |  |  |  |
 | **Poscondiciones:** |  | El cliente visualiza vuelos recomendados con cupos disponibles. |  |  |  |
@@ -1266,10 +1273,10 @@
 | **ID del caso de uso:** |  | **CU-38** |  |  |  |
 | **Nombre del caso de uso:** |  | **Consultar al chatbot** |  |  |  |
 | **Creado por:** |  | Christian Velásquez P. / Juan Rojas V. | **Última actualización por:** |  | Christian Velásquez P. / Juan Rojas V. |
-| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 07/10/2026 |
+| **Fecha de creación:** |  | 07/10/2026 | **Fecha de última actualización:** |  | 02/12/2026 |
 | **Descripción del caso de uso** |  |  |  |  |  |
 | **Actores:** |  | **Visitante**,  **Cliente** |  |  |  |
-| **Descripción:** |  | Brinda apoyo conversacional a visitantes y usuarios registrados en la búsqueda y compra de tiquetes: responde preguntas frecuentes y guía los pasos del proceso, sin mostrar datos personales de otros usuarios ni ejecutar compras en nombre de visitantes sin registro. **Requisitos relacionados (SRS):** RF-51 |  |  |  |
+| **Descripción:** |  | El asistente local responde por coincidencia de palabras clave y opciones predeterminadas. Enlaza procesos del sitio, no usa IA generativa ni consulta información privada de otros usuarios. **Requisitos relacionados (SRS):** RF-51 |  |  |
 | **Disparador:** |  | El actor abre la ventana del chatbot, disponible desde todas las pantallas. |  |  |  |
 | **Precondiciones:** |  | La ventana del chatbot está disponible en la pantalla actual. |  |  |  |
 | **Poscondiciones:** |  | El actor recibe respuesta o guía para su consulta. No se divulgaron datos personales de otros usuarios. |  |  |  |
@@ -1289,4 +1296,138 @@
 |  |  |  | **EX3.1** | ***EX3 · Paso 5: Un visitante pide comprar un tiquete*** Explica que para reservar o comprar debe registrarse (CU-01) o iniciar sesión (CU-02). |  |
 | **Inclusiones:** |  | Ninguna |  |  |  |
 | **Prioridad:** |  |  **Media**  |  |  |  |
+
+# **Descripción del caso de uso   CU-39 · Recuperar acceso a la cuenta**
+
+| Caso de uso   ·   Módulo de usuarios |  |  |  |  |  |
+| ----- | :---- | :---- | ----- | :---- | :---- |
+| **ID del caso de uso:** |  | **CU-39** |  |  |  |
+| **Nombre del caso de uso:** |  | **Recuperar acceso a la cuenta** |  |  |  |
+| **Actores:** |  | **Cliente, Administrador con perfil** |  |  |  |
+| **Descripción:** |  | Valida el correo y la fecha de nacimiento, envía un OTP y permite cambiar la contraseña mediante token temporal de un solo uso. |  |  |  |
+| **Disparador:** |  | El actor abre /recuperar-contrasena e ingresa correo y fecha de nacimiento. |  |  |  |
+| **Precondiciones:** |  | La cuenta tiene perfil y fecha de nacimiento registrados y correo válido. |  |  |  |
+| **Poscondiciones:** |  | La contraseña cambia tras validar el OTP y consumir el token temporal; las sesiones activas se cierran. |  |  |  |
+| **Flujo Normal** |  |  |  |  |  |
+| **1** | El actor inicia la operación. |  | **2** | El sistema compara correo y fecha de nacimiento y envía código OTP al correo coincidente. |  |
+| **3** | El actor ingresa OTP válido y la nueva contraseña. |  | **4** | El sistema consume el desafío, actualiza la contraseña y cierra sesiones existentes. |  |
+| **Excepciones** |  |  |  |  |  |
+|  |  |  | **EX1.1** | Si correo/fecha no coinciden, el OTP venció o el token ya se usó, no cambia la contraseña y permite reiniciar la recuperación. |  |
+| **Requisitos relacionados:** |  | SRS RF-53 |  |  |  |
+| **Prioridad:** |  | **Media** |  |  |  |
+
+# **Descripción del caso de uso   CU-40 · Buscar itinerario con una escala**
+
+| Caso de uso   ·   Módulo de búsqueda |  |  |  |  |  |
+| ----- | :---- | :---- | ----- | :---- | :---- |
+| **ID del caso de uso:** |  | **CU-40** |  |  |  |
+| **Nombre del caso de uso:** |  | **Buscar itinerario con una escala** |  |  |  |
+| **Actores:** |  | **Visitante, Cliente** |  |  |  |
+| **Descripción:** |  | Combina vuelos activos en un itinerario de máximo dos segmentos. |  |  |  |
+| **Disparador:** |  | La búsqueda no encuentra vuelo directo adecuado. |  |  |  |
+| **Precondiciones:** |  | Hay vuelos futuros disponibles y segmentos con ciudad de conexión común. |  |  |  |
+| **Poscondiciones:** |  | Se presenta conexión si cumple continuidad y tiempo configurado. |  |  |  |
+| **Flujo Normal** |  |  |  |  |  |
+| **1** | El actor inicia la operación. |  | **2** | El sistema valida sesión, permisos y datos necesarios. |  |
+| **3** | El actor confirma los datos válidos. |  | **4** | El sistema persiste la operación y muestra su resultado. |  |
+| **Excepciones** |  |  |  |  |  |
+|  |  |  | **EX1.1** | Si falla la validación o el servicio requerido, informa el motivo y no guarda cambios parciales. |  |
+| **Requisitos relacionados:** |  | SRS RF-52 |  |  |  |
+| **Prioridad:** |  | **Media** |  |  |  |
+
+# **Descripción del caso de uso   CU-41 · Consultar dashboard administrativo**
+
+| Caso de uso   ·   Módulo de administración |  |  |  |  |  |
+| ----- | :---- | :---- | ----- | :---- | :---- |
+| **ID del caso de uso:** |  | **CU-41** |  |  |  |
+| **Nombre del caso de uso:** |  | **Consultar dashboard administrativo** |  |  |  |
+| **Actores:** |  | **Administrador** |  |  |  |
+| **Descripción:** |  | Presenta resumen operativo y accesos rápidos. |  |  |  |
+| **Disparador:** |  | El administrador abre /admin/dashboard. |  |  |  |
+| **Precondiciones:** |  | La cuenta está activa y tiene rol administrador. |  |  |  |
+| **Poscondiciones:** |  | Se muestran indicadores y accesos autorizados. |  |  |  |
+| **Flujo Normal** |  |  |  |  |  |
+| **1** | El actor inicia la operación. |  | **2** | El sistema valida sesión, permisos y datos necesarios. |  |
+| **3** | El actor confirma los datos válidos. |  | **4** | El sistema persiste la operación y muestra su resultado. |  |
+| **Excepciones** |  |  |  |  |  |
+|  |  |  | **EX1.1** | Si falla la validación o el servicio requerido, informa el motivo y no guarda cambios parciales. |  |
+| **Requisitos relacionados:** |  | SRS RF-55 |  |  |  |
+| **Prioridad:** |  | **Media** |  |  |  |
+
+# **Descripción del caso de uso   CU-42 · Gestionar destinos e imágenes**
+
+| Caso de uso   ·   Módulo de administración |  |  |  |  |  |
+| ----- | :---- | :---- | ----- | :---- | :---- |
+| **ID del caso de uso:** |  | **CU-42** |  |  |  |
+| **Nombre del caso de uso:** |  | **Gestionar destinos e imágenes** |  |  |  |
+| **Actores:** |  | **Administrador** |  |  |  |
+| **Descripción:** |  | Permite asociar o reemplazar imágenes de destinos. |  |  |  |
+| **Disparador:** |  | El administrador abre /admin/configuracion/destinos. |  |  |  |
+| **Precondiciones:** |  | La ciudad pertenece al catálogo y el actor tiene permiso. |  |  |  |
+| **Poscondiciones:** |  | La referencia de imagen queda asociada a la ciudad. |  |  |  |
+| **Flujo Normal** |  |  |  |  |  |
+| **1** | El actor inicia la operación. |  | **2** | El sistema valida sesión, permisos y datos necesarios. |  |
+| **3** | El actor confirma los datos válidos. |  | **4** | El sistema persiste la operación y muestra su resultado. |  |
+| **Excepciones** |  |  |  |  |  |
+|  |  |  | **EX1.1** | Si falla la validación o el servicio requerido, informa el motivo y no guarda cambios parciales. |  |
+| **Requisitos relacionados:** |  | SRS RF-55 |  |  |  |
+| **Prioridad:** |  | **Media** |  |  |  |
+
+# **Descripción del caso de uso   CU-43 · Reanudar intención de reserva**
+
+| Caso de uso   ·   Módulo de reserva y compra |  |  |  |  |  |
+| ----- | :---- | :---- | ----- | :---- | :---- |
+| **ID del caso de uso:** |  | **CU-43** |  |  |  |
+| **Nombre del caso de uso:** |  | **Reanudar intención de reserva** |  |  |  |
+| **Actores:** |  | **Visitante, Cliente** |  |  |  |
+| **Descripción:** |  | Recupera una intención temporal después de iniciar sesión o verificar el correo. |  |  |  |
+| **Disparador:** |  | El visitante elige reservar y debe autenticarse. |  |  |  |
+| **Precondiciones:** |  | La intención visitante firmada sigue vigente. |  |  |  |
+| **Poscondiciones:** |  | Se recuperan vuelos y viajeros; los cupos se retienen solo al crear la reserva autenticada. |  |  |  |
+| **Flujo Normal** |  |  |  |  |  |
+| **1** | El actor inicia la operación. |  | **2** | El sistema valida sesión, permisos y datos necesarios. |  |
+| **3** | El actor confirma los datos válidos. |  | **4** | El sistema persiste la operación y muestra su resultado. |  |
+| **Excepciones** |  |  |  |  |  |
+|  |  |  | **EX1.1** | Si falla la validación o el servicio requerido, informa el motivo y no guarda cambios parciales. |  |
+| **Requisitos relacionados:** |  | SRS RF-54 |  |  |  |
+| **Prioridad:** |  | **Media** |  |  |  |
+
+# **Descripción del caso de uso   CU-44 · Consultar auditoría y seguridad**
+
+| Caso de uso   ·   Módulo de root |  |  |  |  |  |
+| ----- | :---- | :---- | ----- | :---- | :---- |
+| **ID del caso de uso:** |  | **CU-44** |  |  |  |
+| **Nombre del caso de uso:** |  | **Consultar auditoría y seguridad** |  |  |  |
+| **Actores:** |  | **Root** |  |  |  |
+| **Descripción:** |  | Permite revisar registros de auditoría y gestionar cuentas/seguridad administrativa. |  |  |  |
+| **Disparador:** |  | Root abre las secciones privilegiadas. |  |  |  |
+| **Precondiciones:** |  | La sesión tiene rol Root. |  |  |  |
+| **Poscondiciones:** |  | La actividad y cambios sensibles quedan registrados y solo visibles para root. |  |  |  |
+| **Flujo Normal** |  |  |  |  |  |
+| **1** | El actor inicia la operación. |  | **2** | El sistema valida sesión, permisos y datos necesarios. |  |
+| **3** | El actor confirma los datos válidos. |  | **4** | El sistema persiste la operación y muestra su resultado. |  |
+| **Excepciones** |  |  |  |  |  |
+|  |  |  | **EX1.1** | Si falla la validación o el servicio requerido, informa el motivo y no guarda cambios parciales. |  |
+| **Requisitos relacionados:** |  | SRS RF-55 |  |  |  |
+| **Prioridad:** |  | **Media** |  |  |  |
+
+
+# **Descripción del caso de uso   CU-45 · Consultar inicio personalizado del cliente**
+
+| Caso de uso   ·   Módulo de navegación |  |  |  |  |  |
+| ----- | :---- | :---- | ----- | :---- | :---- |
+| **ID del caso de uso:** |  | **CU-45** |  |  |  |
+| **Nombre del caso de uso:** |  | **Consultar inicio personalizado del cliente** |  |  |  |
+| **Actores:** |  | **Cliente** |  |  |  |
+| **Descripción:** |  | Muestra una bienvenida con el nombre del cliente, vuelos recomendados y accesos a sus módulos. **Requisitos relacionados (SRS):** RF-57 |  |  |  |
+| **Disparador:** |  | El cliente autenticado accede a la ruta raíz /. |  |  |  |
+| **Precondiciones:** |  | El actor tiene sesión activa con rol Cliente. |  |  |  |
+| **Poscondiciones:** |  | Se visualiza el panel autenticado y no la experiencia pública de visitante. |  |  |  |
+| **Flujo Normal** |  |  |  |  |  |
+| **1** | El cliente abre la página inicial. |  | **2** | El sistema valida la sesión y rol. |  |
+| **3** | — |  | **4** | Presenta bienvenida, vuelos recomendados, búsqueda, reservas, vuelos, finanzas, noticias y soporte. |  |
+| **Excepciones** |  |  |  |  |  |
+|  |  |  | **EX1.1** | Si la sesión expiró, presenta la experiencia pública e invita a iniciar sesión. |  |
+| **Requisitos relacionados:** |  | SRS RF-57 |  |  |  |
+| **Prioridad:** |  | **Alta** |  |  |  |
 
