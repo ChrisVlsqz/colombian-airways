@@ -98,7 +98,7 @@ function CamposProgramacion({ ciudades, initial, soloInternacional = false, prev
   const [primeraManual, setPrimeraManual] = useState(precioInicialNoAutomatico)
   const date = initial?.fechaSalida ?? ''
   const time = initial?.horaSalida.slice(0, 5) ?? ''
-  const hubs = (c: CiudadRuta) => c.categoriaConectividad === 'HUB_NACIONAL' || c.categoriaConectividad === 'HUB_INTERNACIONAL'
+  const hubs = (c: CiudadRuta) => c.esOrigenInternacional
   const exterior = (c: CiudadRuta) => c.categoriaConectividad === 'INTERNACIONAL'
   const opcionesOrigen = ciudades.filter((c) => tipo === 'NACIONAL' ? c.pais === 'Colombia' : sentido === 'IDA' ? hubs(c) : exterior(c))
   const opcionesDestino = ciudades.filter((c) => tipo === 'NACIONAL' ? c.pais === 'Colombia' : sentido === 'IDA' ? exterior(c) : hubs(c))
