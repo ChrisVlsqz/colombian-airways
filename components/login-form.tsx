@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Campo, CampoContrasena } from '@/components/form-field'
 import { iniciarSesion } from '@/app/actions/auth'
 
-export function LoginForm({ contraseñaActualizada = false }: { contraseñaActualizada?: boolean }) {
+export function LoginForm({ contraseñaActualizada = false, redirectAfterLogin }: { contraseñaActualizada?: boolean; redirectAfterLogin?: string }) {
   const [isLoading, setIsLoading] = useState(false)
   const [usuario, setUsuario] = useState('')
   const [alerta, setAlerta] = useState('')
@@ -24,6 +24,7 @@ export function LoginForm({ contraseñaActualizada = false }: { contraseñaActua
     if (isLoading) return
     setIsLoading(true)
     const formData = new FormData(event.currentTarget)
+    if (redirectAfterLogin === '/check-in') formData.set('returnTo', '/check-in')
     try {
       const result = await iniciarSesion(formData)
       if (!result?.success) {
@@ -49,6 +50,7 @@ export function LoginForm({ contraseñaActualizada = false }: { contraseñaActua
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+      {redirectAfterLogin === '/check-in' && <input type="hidden" name="returnTo" value="/check-in" />}
       <Campo
         etiqueta="Usuario o Id"
         name="usuario"

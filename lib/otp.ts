@@ -4,7 +4,7 @@ import { db } from '@/lib/db'
 import { verification } from '@/lib/db/schema'
 import { enviarCorreoOtp } from '@/lib/smtp'
 
-export type PropositoOtp = 'registro' | 'cambio-correo' | 'recuperacion'
+export type PropositoOtp = 'registro' | 'cambio-correo' | 'recuperacion' | 'checkin'
 export type DatosOtp = {
   purpose: PropositoOtp
   subjectId: string

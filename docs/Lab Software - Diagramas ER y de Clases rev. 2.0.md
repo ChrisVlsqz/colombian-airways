@@ -38,7 +38,7 @@ Este documento describe el modelo relacional y la organización modular que sust
 
 ## **2\. Modelo de persistencia y operación**
 
-La aplicación está construida con Next.js App Router, componentes React, acciones de servidor TypeScript, Drizzle ORM y PostgreSQL/Supabase. Better Auth gestiona credenciales y sesiones. El correo se tramita mediante una tabla de notificaciones pendientes y tareas cron protegidas. Los archivos de imágenes se cargan al almacenamiento configurado de Supabase.
+La aplicación está construida con Next.js App Router, componentes React, acciones de servidor TypeScript, Drizzle ORM y PostgreSQL/Supabase. Better Auth gestiona credenciales y sesiones. El envío de correo se intenta inmediatamente después de confirmar la operación; una tabla outbox conserva las notificaciones para reintento mediante endpoints protegidos. Los archivos de imágenes se cargan al almacenamiento configurado de Supabase.
 
 El flujo de compra no tiene tablas CARRITO ni ITEM_CARRITO. La tabla RESERVA_COMPRA conserva la operación iniciada, sus tiquetes, valor y vencimiento. Los registros tipo RESERVA retienen cupos; al aprobarse el pago, la misma operación cambia a COMPRA/PAGADA. La migración de sustitución elimina las tablas antiguas de carrito.
 
@@ -450,7 +450,7 @@ erDiagram
   USER ||--o{ MESSAGE : participa
 ~~~
 
-El movimiento financiero no tiene una FK hacia pago; ambas tablas comparten una referencia única creada por la operación financiera. Los movimientos son inmutables. La autorización de tarjeta es simulada en el código y no se integra con un adquirente bancario.
+El movimiento financiero no tiene una FK hacia pago; ambas tablas comparten una referencia única creada por la operación financiera. Los movimientos son inmutables. La autorización de tarjeta es simulada en el código y no se integra con un adquirente bancario. La tabla notificacion_correo admite los estados PENDIENTE, ENVIANDO, ENVIADO, FALLIDO y RESULTADO_INCIERTO.
 
 ### **3.5 Reglas de integridad relacional y de dominio**
 
@@ -464,7 +464,7 @@ El movimiento financiero no tiene una FK hacia pago; ambas tablas comparten una 
 | Pago | La referencia es única en pago y movimiento_financiero. La transacción conserva el mismo valor de referencia para reconciliación. El esquema vigente exige tarjeta_id para método TARJETA. |
 | Tarjeta | Se guarda token HMAC y datos parciales de presentación; no se conserva PAN ni CVV. |
 | Movimiento | Un trigger de PostgreSQL rechaza actualizar o borrar movimientos financieros. |
-| Reservas | La conversión, cancelación y expiración se validan por estado. La caducidad se procesa por una tarea cron. |
+| Reservas | La conversión, cancelación y expiración se validan por estado. La limpieza programada está disponible mediante endpoint para un planificador externo; las consultas y operaciones pertinentes también liberan reservas vencidas. |
 
 ## **4\. Diagramas de clases y módulos**
 
@@ -603,7 +603,7 @@ classDiagram
 | lib/session.ts y lib/visitor-session.ts | Contexto autenticado y continuidad de sesión visitante |
 | lib/db/schema.ts y lib/db/index.ts | Definiciones Drizzle y acceso PostgreSQL |
 | components/* | Formularios interactivos, navegación, dashboards, tarjetas, pagos y chatbot |
-| app/api/cron/* | Endpoints programados para archivado y limpieza operativa |
+| app/api/cron/* | Endpoints protegidos para archivado y limpieza operativa; un planificador externo debe invocarlos |
 | app/api/pasabordos/[id]/route.ts | Generación dinámica del PDF de pasabordo con token firmado |
 
 ### **4.3 Flujos transaccionales**
@@ -628,7 +628,7 @@ sequenceDiagram
   DB-->>UI: Referencia y confirmación
 ~~~
 
-Si falla una validación o el pago, la transacción revierte las modificaciones que se ejecutaron dentro de ella. Las notificaciones se guardan para entrega asíncrona; su fallo no cancela una operación confirmada.
+Si falla una validación o el pago, la transacción revierte las modificaciones que se ejecutaron dentro de ella. La transacción persiste la notificación junto con la operación. Después del commit, la aplicación intenta el envío por SMTP inmediatamente. Los fallos confirmados permanecen en outbox para reintento cuando se invoque el endpoint protegido; un resultado incierto no se reintenta automáticamente para evitar correos duplicados.
 
 ## **5\. Trazabilidad**
 
@@ -643,4 +643,4 @@ Si falla una validación o el pago, la transacción revierte las modificaciones 
 
 ## **6\. Consideraciones de despliegue**
 
-Las tareas programadas de archivado de vuelos y limpieza operativa están configuradas para ejecutarse cada cinco minutos y requieren CRON_SECRET. La limpieza procesa expiraciones y correos en cola. La aplicación depende de PostgreSQL, Better Auth, variables de correo SMTP y almacenamiento de Supabase para las cargas de imagen; cambiar de proveedor exige configurar y validar esos servicios. La integración actual de pagos es simulada y no debe interpretarse como conexión a una red bancaria.
+Los endpoints /api/cron/archivar-vuelos y /api/cron/limpieza-operaciones requieren CRON_SECRET y pueden ser invocados por un planificador del hosting; el repositorio no configura la periodicidad. La búsqueda y algunas operaciones también procesan vencimientos. La limpieza atiende la outbox de correo por lotes. La aplicación depende de PostgreSQL, Better Auth, variables de correo SMTP y almacenamiento de Supabase para las cargas de imagen; cambiar de proveedor exige configurar y validar esos servicios. La integración actual de pagos es simulada y no debe interpretarse como conexión a una red bancaria.

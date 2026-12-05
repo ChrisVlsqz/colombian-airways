@@ -28,11 +28,12 @@ function CheckinFormInner({ tiquetesCliente = [] }: { tiquetesCliente: Resultado
   }, [hasSearched, tiquetesCliente])
 
   function toggleTicket(ticket: ResultadoTiqueteCheckin, checked: boolean) {
-    if (!checked) {
-      setSelected((current) => current.filter((id) => id !== ticket.id))
-      return
-    }
-    setSelected([ticket.id])
+    setSelected((current) => {
+      if (!checked) return current.filter((id) => id !== ticket.id)
+      const anotherReservation = current.some((id) => tickets.find((item) => item.id === id)?.code !== ticket.code)
+      const compatible = anotherReservation ? [] : current
+      return [...new Set([...compatible, ticket.id])]
+    })
   }
 
   function search(event: FormEvent<HTMLFormElement>) {

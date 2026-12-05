@@ -12,7 +12,11 @@ export async function liberarReservasVencidas(now = new Date()) {
   const vigentesCercaDeSalida = await db.select({
     id: reservaCompra.idReservaCompra,
     venceEn: reservaCompra.venceEn,
-    salida: sql<Date>`MIN(${salidaLocalAInstante})`,
+    // PostgreSQL returns aggregate timestamps from raw SQL as strings by default.
+    // Decode explicitly because the reservation expiry logic performs Date arithmetic.
+    salida: sql<Date>`MIN(${salidaLocalAInstante})`.mapWith((value) =>
+      value instanceof Date ? value : new Date(String(value)),
+    ),
   }).from(reservaCompra)
     .innerJoin(tiquete, eq(tiquete.reservaCompraId, reservaCompra.idReservaCompra))
     .innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId))
@@ -27,7 +31,12 @@ export async function liberarReservasVencidas(now = new Date()) {
 
   for (const reservation of vigentesCercaDeSalida) {
     if (!reservation.salida) continue
-    const cutoff = new Date(reservation.salida.getTime() - ANTICIPACION_MINIMA_COMPRA_MS)
+    const salida = reservation.salida instanceof Date ? reservation.salida : new Date(String(reservation.salida))
+    if (!Number.isFinite(salida.getTime())) {
+      console.error(`Se omitió ajustar el vencimiento de la reserva ${reservation.id}: salida no válida.`)
+      continue
+    }
+    const cutoff = new Date(salida.getTime() - ANTICIPACION_MINIMA_COMPRA_MS)
     if (reservation.venceEn && reservation.venceEn <= cutoff) continue
     await db.update(reservaCompra).set({ venceEn: cutoff })
       .where(and(

@@ -8,9 +8,11 @@ import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { db } from '@/lib/db'
-import { busquedaRegistrada, ciudad, cuentaFinanciera, movimientoFinanciero, noticia, notificacionCorreo, pasajero, promocion, reservaCompra, rutaAerea, tarjeta, tiquete, vuelo } from '@/lib/db/schema'
+import { busquedaRegistrada, ciudad, cuentaFinanciera, intentoLogin, movimientoFinanciero, noticia, notificacionCorreo, pasajero, perfil, promocion, reservaCompra, rutaAerea, tarjeta, tiquete, verification, vuelo } from '@/lib/db/schema'
 import { obtenerUsuarioActual } from '@/lib/session'
 import { procesarPagoEnTransaccion } from '@/lib/finanzas/pagos'
+import { crearOtp, eliminarOtp, enviarOtp, nuevoRetoOtp, verificarOtp } from '@/lib/otp'
+import { EntregaCorreoIncierta } from '@/lib/smtp'
 import type { ConfirmacionCompraCorreo } from '@/lib/notificaciones'
 import { procesarNotificacionInmediata } from '@/lib/reservas/outbox'
 import { limpiarEstadoVisitante, guardarReservaPendiente } from '@/lib/visitor-session'
@@ -29,6 +31,21 @@ export type MapaSillas = { ticketId: number; current: number; confirmed: boolean
 export type AccionTiquete = { id: number; code: string; seat: number; className: string; flightState: string; checkedIn: boolean; changes: number; checkinEligible: boolean; canCancel: boolean; cancellationReason?: string; needsResolution: boolean; refundAmount: number; map: MapaSillas | null; alternatives: OpcionReubicacion[] }
 export type ResultadoTiqueteCheckin = { id: number; code: string; flight: string; origin: string; destination: string; departure: string; seat: number; className: string; traveler: string; checkedIn: boolean; boardingToken?: string; eligible: boolean }
 export type ResultadoCheckin = { success: boolean; message: string; pasabordos?: { id: number; url: string; token: string }[] }
+export type ResultadoTiqueteCheckinVisitante = { id: number; flight: string; origin: string; destination: string; departure: string; seat: number; className: string; eligible: boolean; message?: string }
+type CheckinVisitanteRow = {
+  ticket: typeof tiquete.$inferSelect
+  purchase: typeof reservaCompra.$inferSelect
+  flight: typeof vuelo.$inferSelect
+  passenger: typeof pasajero.$inferSelect
+  origin: string
+  zone: string
+  destination: string
+}
+type ResultadoBusquedaCheckinVisitante = { success: true; tiquetes: ResultadoTiqueteCheckinVisitante[] } | { success: false; message: string }
+type ResultadoSolicitudOtpCheckinVisitante = { success: true; challenge: string; correoEnmascarado: string; message: string } | { success: false; message: string; requiereLogin?: boolean }
+type ResultadoConfirmacionCheckinVisitante = { success: true; message: string; pasabordo: { id: number; token: string; url: string } } | { success: false; message: string }
+
+type TransaccionReservas = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 async function vueloConZona(vueloId: number, query: any = db) {
   const destino = alias(ciudad, `destino_ticket_${vueloId}`)
@@ -52,6 +69,36 @@ async function validarVentanaCheckin(row: { vuelo: typeof vuelo.$inferSelect; zo
   const cierra = new Date(salida.getTime() - cierre * 60_000)
   if (ahora < abre) throw new Error(`El check-in abre ${abre.toLocaleString('es-CO', { timeZone: row.zonaOrigen })} (${row.zonaOrigen}).`)
   if (ahora >= cierra) throw new Error('El check-in ya cerró para este vuelo.')
+}
+
+function normalizarDocumentoCheckin(value: string) {
+  return value.trim().replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+}
+
+function enmascararCorreo(email: string) {
+  const [local = '', domain = ''] = email.split('@')
+  const [host = '', ...suffix] = domain.split('.')
+  const localMasked = local.length <= 2 ? `${local[0] ?? '*'}${'*'.repeat(Math.max(1, local.length - 1))}` : `${'*'.repeat(Math.max(3, local.length - 2))}${local.slice(-2)}`
+  const domainMasked = `${host[0] ?? '*'}***${suffix.length ? `.${suffix.join('.')}` : ''}`
+  return `${localMasked}@${domainMasked}`
+}
+
+async function consultarTiquetesCheckinVisitante(codigoReserva: string, documento: string, query: any = db): Promise<CheckinVisitanteRow[]> {
+  const destination = alias(ciudad, 'checkin_visitante_destino')
+  const normalizedDocument = sql`upper(regexp_replace(${pasajero.documento}, '[^A-Za-z0-9]', '', 'g'))`
+  return query.select({
+    ticket: tiquete, purchase: reservaCompra, flight: vuelo, passenger: pasajero,
+    origin: ciudad.nombre, zone: ciudad.zonaHoraria, destination: destination.nombre,
+  }).from(tiquete)
+    .innerJoin(reservaCompra, eq(reservaCompra.idReservaCompra, tiquete.reservaCompraId))
+    .innerJoin(pasajero, eq(pasajero.idPasajero, tiquete.pasajeroId))
+    .innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId))
+    .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
+    .innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
+    .where(and(
+      eq(reservaCompra.codigoReserva, codigoReserva), eq(reservaCompra.tipo, 'COMPRA'), eq(reservaCompra.estado, 'PAGADA'),
+      eq(tiquete.estado, 'ACTIVO'), eq(normalizedDocument, documento),
+    )).orderBy(asc(tiquete.idTiquete)).limit(20)
 }
 
 function linkPasabordo(ticketId: number, token: string) { return `/api/pasabordos/${ticketId}?token=${encodeURIComponent(token)}` }
@@ -85,12 +132,13 @@ async function clienteParaCheckin() {
   return user
 }
 function codigo(prefix: 'RSV' | 'CMP') { return `SGTA-${prefix}-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}` }
-function notificar(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], email: string, asunto: string, cuerpo: string) {
+function notificar(tx: TransaccionReservas, email: string, asunto: string, cuerpo: string) {
   return tx.insert(notificacionCorreo).values({ destinatario: email, asunto, cuerpo, estado: 'PENDIENTE', intentos: 0 })
 }
-async function encolarCodigosReserva(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], reservaId: number, codigoReserva: string) {
-  const origin = alias(ciudad, 'codigo_reserva_origen')
-  const destination = alias(ciudad, 'codigo_reserva_destino')
+
+async function encolarCodigosReserva(tx: TransaccionReservas, reservaId: number, codigoReserva: string) {
+  const origin = alias(ciudad, `codigo_reserva_origen_${reservaId}`)
+  const destination = alias(ciudad, `codigo_reserva_destino_${reservaId}`)
   const tickets = await tx.select({ passengerId: pasajero.idPasajero, email: pasajero.correo, name: pasajero.nombres, surname: pasajero.apellidos, flight: vuelo.codigoVuelo, origin: origin.nombre, destination: destination.nombre, date: vuelo.fechaSalida, time: vuelo.horaSalida, seat: tiquete.numeroSilla, className: tiquete.clase, tramo: tiquete.tramo })
     .from(tiquete).innerJoin(pasajero, eq(pasajero.idPasajero, tiquete.pasajeroId)).innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId))
     .innerJoin(origin, eq(origin.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
@@ -107,15 +155,13 @@ async function encolarCodigosReserva(tx: Parameters<Parameters<typeof db.transac
 }
 
 async function encolarConfirmacionCompra(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  destinatario: string,
-  clienteNombre: string,
+  tx: TransaccionReservas,
   datos: { reservaId: number; codigoReserva: string; referenciaPago: string; totalPagado: number; metodoPago: 'SALDO' | 'TARJETA' },
 ) {
   const origin = alias(ciudad, `confirmacion_compra_origen_${datos.reservaId}`)
   const destination = alias(ciudad, `confirmacion_compra_destino_${datos.reservaId}`)
   const tickets = await tx.select({
-    nombres: pasajero.nombres, apellidos: pasajero.apellidos, codigoVuelo: vuelo.codigoVuelo,
+    pasajeroId: pasajero.idPasajero, correo: pasajero.correo, nombres: pasajero.nombres, apellidos: pasajero.apellidos, codigoVuelo: vuelo.codigoVuelo,
     origen: origin.nombre, destino: destination.nombre, fechaSalida: vuelo.fechaSalida,
     horaSalida: vuelo.horaSalida, clase: tiquete.clase, silla: tiquete.numeroSilla,
   }).from(tiquete)
@@ -127,23 +173,39 @@ async function encolarConfirmacionCompra(
     .orderBy(asc(tiquete.idTiquete))
   if (!tickets.length) throw new Error('No encontramos tiquetes activos para enviar la confirmación de compra.')
 
-  const correo: ConfirmacionCompraCorreo = {
-    clienteNombre, codigoReserva: datos.codigoReserva, referenciaPago: datos.referenciaPago,
-    totalPagado: datos.totalPagado, metodoPago: datos.metodoPago,
-    tickets: tickets.map((ticket) => ({
+  const pasajeros = new Map<number, { correo: string; nombre: string; tickets: ConfirmacionCompraCorreo['tickets'] }>()
+  for (const ticket of tickets) {
+    const pasajeroCorreo = ticket.correo.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pasajeroCorreo)) throw new Error(`El correo registrado de ${ticket.nombres} ${ticket.apellidos} no es válido.`)
+    const pasajeroCompra = pasajeros.get(ticket.pasajeroId) ?? {
+      correo: pasajeroCorreo,
+      nombre: `${ticket.nombres} ${ticket.apellidos}`,
+      tickets: [],
+    }
+    pasajeroCompra.tickets.push({
       pasajero: `${ticket.nombres} ${ticket.apellidos}`, codigoVuelo: ticket.codigoVuelo,
       origen: ticket.origen, destino: ticket.destino, fechaSalida: ticket.fechaSalida,
       horaSalida: ticket.horaSalida.slice(0, 5), clase: ticket.clase, silla: ticket.silla,
-    })),
+    })
+    pasajeros.set(ticket.pasajeroId, pasajeroCompra)
   }
-  const [notification] = await notificar(
-    tx,
-    destinatario,
-    `Compra confirmada · Reserva ${datos.codigoReserva}`,
-    `${MARCADOR_COMPRA_CONFIRMADA}${JSON.stringify(correo)}`,
-  ).returning({ id: notificacionCorreo.idNotificacion })
-  if (!notification) throw new Error('No fue posible encolar la confirmación de compra.')
-  return notification.id
+  const notificationIds: number[] = []
+  for (const pasajeroCompra of pasajeros.values()) {
+    const correo: ConfirmacionCompraCorreo = {
+      clienteNombre: pasajeroCompra.nombre, codigoReserva: datos.codigoReserva,
+      referenciaPago: datos.referenciaPago, totalPagado: datos.totalPagado,
+      metodoPago: datos.metodoPago, tickets: pasajeroCompra.tickets,
+    }
+    const [notification] = await notificar(
+      tx,
+      pasajeroCompra.correo,
+      `Compra confirmada · Reserva ${datos.codigoReserva}`,
+      `${MARCADOR_COMPRA_CONFIRMADA}${JSON.stringify(correo)}`,
+    ).returning({ id: notificacionCorreo.idNotificacion })
+    if (!notification) throw new Error(`No fue posible encolar la confirmación de compra para ${pasajeroCompra.nombre}.`)
+    notificationIds.push(notification.id)
+  }
+  return notificationIds
 }
 async function limpiarEstadoVisitanteSeguro() {
   try {
@@ -351,12 +413,236 @@ export async function confirmarOActualizarSilla(ticketId: number, newSeat: numbe
   return cambiarSillaPropia(ticketId, newSeat, user.id)
 }
 
+async function limitarSolicitudesOtpCheckin(tx: TransaccionReservas, ticketId: number) {
+  const identificador = `checkin-otp:${ticketId}`
+  const [actual] = await tx.select().from(intentoLogin).where(eq(intentoLogin.identificador, identificador)).for('update').limit(1)
+  const ahora = new Date()
+  if (actual?.bloqueadoHasta && actual.bloqueadoHasta > ahora) return 'Has solicitado varios códigos. Intenta de nuevo en 15 minutos.'
+  const transcurrido = actual ? ahora.getTime() - actual.updatedAt.getTime() : Number.POSITIVE_INFINITY
+  if (transcurrido < 60_000) return 'Espera un minuto antes de solicitar otro código de verificación.'
+  const intentos = actual && transcurrido < 15 * 60_000 ? actual.intentos + 1 : 1
+  const bloqueadoHasta = intentos >= 3 ? new Date(ahora.getTime() + 15 * 60_000) : null
+  await tx.insert(intentoLogin).values({ identificador, intentos, bloqueadoHasta, updatedAt: ahora }).onConflictDoUpdate({
+    target: intentoLogin.identificador,
+    set: { intentos, bloqueadoHasta, updatedAt: ahora },
+  })
+  return undefined
+}
+
+function disponibilidadTiqueteVisitante(row: Awaited<ReturnType<typeof consultarTiquetesCheckinVisitante>>[number], ahora: Date, aperturaHoras: number, cierreMinutos: number) {
+  if (row.ticket.checkinEn) return { eligible: false, message: 'El check-in para este tiquete ya fue realizado previamente.' }
+  if (row.flight.estado !== 'PROGRAMADO') return { eligible: false, message: 'El vuelo seleccionado ya ha sido completado o fue cancelado.' }
+  const salida = horarioVuelo({ vuelo: row.flight, zonaOrigen: row.zone })
+  if (ahora < new Date(salida.getTime() - aperturaHoras * 60 * 60_000)) {
+    return { eligible: false, message: 'La ventana de check-in para este vuelo aún no se encuentra abierta (disponible 24h antes del despegue).' }
+  }
+  if (ahora >= new Date(salida.getTime() - cierreMinutos * 60_000)) return { eligible: false, message: 'La ventana de check-in para este vuelo ya se cerró.' }
+  return { eligible: true, message: undefined }
+}
+
+export async function buscarTiquetesCheckinVisitante(codigoReserva: string, documento: string): Promise<ResultadoBusquedaCheckinVisitante> {
+  const codigoNormalizado = typeof codigoReserva === 'string' ? codigoReserva.trim().toUpperCase() : ''
+  const documentoNormalizado = typeof documento === 'string' ? normalizarDocumentoCheckin(documento) : ''
+  if (!codigoNormalizado || !documentoNormalizado) return { success: false, message: 'Ingresa el código de reserva y el número de identificación del pasajero.' }
+  if (!/^SGTA-[A-Z0-9-]{8,60}$/.test(codigoNormalizado) || documentoNormalizado.length > 40) {
+    return { success: false, message: 'El código de reserva o el número de identificación no tienen un formato válido.' }
+  }
+  try {
+    const rows = await consultarTiquetesCheckinVisitante(codigoNormalizado, documentoNormalizado)
+    if (!rows.length) return { success: false, message: 'No se encontró una reserva activa que coincida con el código y número de documento ingresados.' }
+    const [aperturaHoras, cierreMinutos] = await Promise.all([
+      obtenerParametroNumerico('CHECKIN_APERTURA_HORAS', 24),
+      obtenerParametroNumerico('CHECKIN_CIERRE_MINUTOS', 60),
+    ])
+    const ahora = new Date()
+    return {
+      success: true,
+      tiquetes: rows.map((row) => {
+        const disponibilidad = disponibilidadTiqueteVisitante(row, ahora, aperturaHoras, cierreMinutos)
+        const salida = horarioVuelo({ vuelo: row.flight, zonaOrigen: row.zone })
+        return {
+          id: row.ticket.idTiquete, flight: row.flight.codigoVuelo, origin: row.origin, destination: row.destination,
+          departure: new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: row.zone }).format(salida),
+          seat: row.ticket.numeroSilla, className: row.ticket.clase,
+          eligible: disponibilidad.eligible, message: disponibilidad.message,
+        }
+      }),
+    }
+  } catch (error) {
+    return { success: false, message: error instanceof Error ? error.message : 'No fue posible consultar los tiquetes.' }
+  }
+}
+
+export async function solicitarOtpCheckinVisitante(codigoReserva: string, documento: string, ticketId: number): Promise<ResultadoSolicitudOtpCheckinVisitante> {
+  const codigoNormalizado = typeof codigoReserva === 'string' ? codigoReserva.trim().toUpperCase() : ''
+  const documentoNormalizado = typeof documento === 'string' ? normalizarDocumentoCheckin(documento) : ''
+  const ticketIdParsed = idSchema.safeParse(ticketId)
+  if (!codigoNormalizado || !documentoNormalizado || !ticketIdParsed.success) {
+    return { success: false, message: 'Ingresa el código de reserva, el documento del pasajero y selecciona un tiquete.' }
+  }
+  if (!/^SGTA-[A-Z0-9-]{8,60}$/.test(codigoNormalizado) || documentoNormalizado.length > 40) {
+    return { success: false, message: 'El código de reserva o el número de identificación no tienen un formato válido.' }
+  }
+
+  const challenge = nuevoRetoOtp()
+  try {
+    const solicitud = await db.transaction(async (tx) => {
+      const [lockedTicket] = await tx.select({ id: tiquete.idTiquete }).from(tiquete)
+        .where(eq(tiquete.idTiquete, ticketIdParsed.data)).for('update').limit(1)
+      if (!lockedTicket) return { kind: 'error' as const, message: 'No se encontró una reserva activa que coincida con el código y número de documento ingresados.' }
+      const rows = await consultarTiquetesCheckinVisitante(codigoNormalizado, documentoNormalizado, tx)
+      const row = rows.find((item) => item.ticket.idTiquete === ticketIdParsed.data)
+      if (!row) return { kind: 'error' as const, message: 'No se encontró una reserva activa que coincida con el código y número de documento ingresados.' }
+      const [aperturaHoras, cierreMinutos] = await Promise.all([
+        obtenerParametroNumerico('CHECKIN_APERTURA_HORAS', 24),
+        obtenerParametroNumerico('CHECKIN_CIERRE_MINUTOS', 60),
+      ])
+      const disponibilidad = disponibilidadTiqueteVisitante(row, new Date(), aperturaHoras, cierreMinutos)
+      if (!disponibilidad.eligible) return { kind: 'error' as const, message: disponibilidad.message! }
+
+      // pasajero.userId identifies the customer account that owns/manages the traveler record;
+      // it is set to the purchaser for every traveler in a booking and cannot identify the person.
+      const documentoPasajero = normalizarDocumentoCheckin(row.passenger.documento)
+      const [identidadComprador] = await tx.select({ userId: perfil.userId }).from(perfil)
+        .where(and(
+          eq(perfil.userId, row.purchase.clienteId),
+          sql`upper(regexp_replace(${perfil.numeroDocumento}, '[^A-Za-z0-9]', '', 'g')) = ${documentoPasajero}`,
+        )).limit(1)
+      if (identidadComprador) return { kind: 'comprador' as const }
+
+      const email = row.passenger.correo.trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { kind: 'error' as const, message: 'El correo registrado del pasajero no es válido. Contacta al comprador para actualizarlo.' }
+      const rateLimitMessage = await limitarSolicitudesOtpCheckin(tx, row.ticket.idTiquete)
+      if (rateLimitMessage) return { kind: 'error' as const, message: rateLimitMessage }
+
+      const otp = await crearOtp(
+        tx, challenge, 'checkin', String(row.ticket.idTiquete), email,
+        `${row.passenger.nombres} ${row.passenger.apellidos}`,
+        { reservationCode: row.purchase.codigoReserva, passengerId: String(row.passenger.idPasajero) },
+      )
+      return { kind: 'otp' as const, email, name: otp.data.name, code: otp.code }
+    })
+
+    if (solicitud.kind === 'comprador') {
+      return { success: false, requiereLogin: true, message: 'Como comprador titular de esta reserva, por favor inicia sesión para gestionar el check-in.' }
+    }
+    if (solicitud.kind === 'error') return { success: false, message: solicitud.message }
+
+    try {
+      await enviarOtp(solicitud.email, solicitud.name, solicitud.code, 'checkin')
+    } catch (error) {
+      if (error instanceof EntregaCorreoIncierta) {
+        return { success: true, challenge, correoEnmascarado: enmascararCorreo(solicitud.email), message: 'No pudimos confirmar la entrega. Si recibes el correo, ingresa el código; si no llega, solicita uno nuevo después de un minuto.' }
+      }
+      await eliminarOtp(challenge)
+      console.error('Error enviando el OTP de check-in al pasajero', error)
+      return { success: false, message: 'No pudimos enviar el código de verificación. Inténtalo de nuevo en un momento.' }
+    }
+    return { success: true, challenge, correoEnmascarado: enmascararCorreo(solicitud.email), message: 'Enviamos el código de verificación a tu correo.' }
+  } catch (error) {
+    console.error('Error preparando OTP de check-in visitante', error)
+    return { success: false, message: error instanceof Error ? error.message : 'No fue posible iniciar la verificación del check-in.' }
+  }
+}
+
+export async function confirmarCheckinVisitante(challenge: string, codigoOtp: string): Promise<ResultadoConfirmacionCheckinVisitante> {
+  if (typeof challenge !== 'string' || !/^[a-f0-9]{64}$/.test(challenge)
+    || typeof codigoOtp !== 'string' || !/^\d{6}$/.test(codigoOtp.trim())) {
+    return { success: false, message: 'Ingresa el código de seis dígitos que enviamos a tu correo.' }
+  }
+
+  const otp = await verificarOtp(challenge, codigoOtp.trim(), 'checkin')
+  if ('error' in otp) return { success: false, message: otp.error ?? 'No se pudo validar el código de verificación.' }
+  const ticketId = Number(otp.data.subjectId)
+  const reservationCode = otp.data.metadata?.reservationCode
+  const passengerId = Number(otp.data.metadata?.passengerId)
+  if (!Number.isSafeInteger(ticketId) || ticketId <= 0 || !reservationCode
+    || !Number.isSafeInteger(passengerId) || passengerId <= 0) {
+    return { success: false, message: 'La verificación venció o no es válida. Inicia el proceso de nuevo.' }
+  }
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [lockedTicket] = await tx.select({ id: tiquete.idTiquete }).from(tiquete)
+        .where(eq(tiquete.idTiquete, ticketId)).for('update').limit(1)
+      if (!lockedTicket) throw new Error('No se encontró el tiquete asociado a esta verificación.')
+
+      const destination = alias(ciudad, `checkin_otp_destino_${ticketId}`)
+      const [row] = await tx.select({ ticket: tiquete, purchase: reservaCompra, flight: vuelo, passenger: pasajero, origin: ciudad.nombre, zone: ciudad.zonaHoraria, destination: destination.nombre })
+        .from(tiquete)
+        .innerJoin(reservaCompra, eq(reservaCompra.idReservaCompra, tiquete.reservaCompraId))
+        .innerJoin(pasajero, eq(pasajero.idPasajero, tiquete.pasajeroId))
+        .innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId))
+        .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
+        .innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
+        .where(and(
+          eq(tiquete.idTiquete, ticketId), eq(tiquete.pasajeroId, passengerId),
+          eq(reservaCompra.codigoReserva, reservationCode), eq(reservaCompra.tipo, 'COMPRA'),
+          eq(reservaCompra.estado, 'PAGADA'), eq(tiquete.estado, 'ACTIVO'),
+        )).limit(1)
+      if (!row) throw new Error('No se encontró una reserva activa que coincida con el código y número de documento ingresados.')
+      if (row.passenger.correo.trim().toLowerCase() !== otp.data.email.trim().toLowerCase()) {
+        throw new Error('El correo del pasajero cambió. Inicia nuevamente la verificación.')
+      }
+      if (row.ticket.checkinEn) throw new Error('El check-in para este tiquete ya fue realizado previamente.')
+      if (row.flight.estado !== 'PROGRAMADO') throw new Error('El vuelo seleccionado ya ha sido completado o fue cancelado.')
+
+      const [aperturaHoras, cierreMinutos] = await Promise.all([
+        obtenerParametroNumerico('CHECKIN_APERTURA_HORAS', 24),
+        obtenerParametroNumerico('CHECKIN_CIERRE_MINUTOS', 60),
+      ])
+      const disponibilidad = disponibilidadTiqueteVisitante(row, new Date(), aperturaHoras, cierreMinutos)
+      if (!disponibilidad.eligible) throw new Error(disponibilidad.message)
+
+      const [updated] = await tx.update(tiquete).set({ checkinEn: new Date(), sillaConfirmada: true })
+        .where(and(eq(tiquete.idTiquete, ticketId), eq(tiquete.estado, 'ACTIVO'), sql`${tiquete.checkinEn} is null`))
+        .returning({ id: tiquete.idTiquete })
+      if (!updated) throw new Error('El check-in para este tiquete ya fue realizado previamente.')
+
+      const boardingToken = createHmac('sha256', process.env.BETTER_AUTH_SECRET ?? 'sgta-pasabordo')
+        .update(`${ticketId}:${row.passenger.documento}`).digest('hex')
+      await tx.update(tiquete).set({ pdfPasabordo: boardingToken }).where(eq(tiquete.idTiquete, ticketId))
+      const departure = horarioVuelo({ vuelo: row.flight, zonaOrigen: row.zone })
+      const fechaSalida = new Intl.DateTimeFormat('es-CO', { dateStyle: 'long', timeZone: row.zone }).format(departure)
+      const horaSalida = new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: row.zone }).format(departure)
+      const baseUrl = (process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
+      const [notification] = await tx.insert(notificacionCorreo).values({
+        destinatario: row.passenger.correo.trim().toLowerCase(),
+        asunto: `Pasabordo ${row.flight.codigoVuelo} · ${row.purchase.codigoReserva}`,
+        cuerpo: [
+          `Hola ${row.passenger.nombres} ${row.passenger.apellidos}. Tu check-in está confirmado.`,
+          `Vuelo ${row.flight.codigoVuelo}: ${row.origin} → ${row.destination}.`,
+          `Fecha de salida: ${fechaSalida}. Hora local: ${horaSalida} (${row.zone}).`,
+          `Clase ${row.ticket.clase}; silla ${row.ticket.numeroSilla}; reserva ${row.purchase.codigoReserva}.`,
+          'Presenta el pasabordo PDF adjunto en la puerta de abordaje.',
+          `Descarga tu pasabordo: ${baseUrl}${linkPasabordo(ticketId, boardingToken)}`,
+        ].join('\n'),
+        estado: 'PENDIENTE', intentos: 0,
+      }).returning({ id: notificacionCorreo.idNotificacion })
+      if (!notification) throw new Error('No fue posible preparar el envío del pasabordo.')
+      await tx.delete(verification).where(eq(verification.id, otp.rowId))
+      return { notificationId: notification.id, boardingToken }
+    })
+
+    await procesarNotificacionInmediata(result.notificationId)
+    revalidatePath('/check-in')
+    return {
+      success: true,
+      message: 'Check-in confirmado. Tu pasabordo también se envió al correo del pasajero.',
+      pasabordo: { id: ticketId, token: result.boardingToken, url: linkPasabordo(ticketId, result.boardingToken) },
+    }
+  } catch (error) {
+    console.error('Error completando check-in de visitante con OTP', error)
+    return { success: false, message: error instanceof Error ? error.message : 'No fue posible completar el check-in.' }
+  }
+}
+
 async function completarCheckinPropio(codigoReserva: string, ticketIds: number[], usuario: { id: string; email: string; nombre: string }) {
   try {
     if (typeof codigoReserva !== 'string' || !codigoReserva.trim()) return { success: false, message: 'Ingresa el número de reserva para confirmar el check-in.' }
     const normalizedToken = codigoReserva.trim().toUpperCase()
     if (!/^SGTA-[A-Z0-9-]{8,60}$/.test(normalizedToken)) return { success: false, message: 'El número de reserva no tiene un formato válido.' }
-    if (!Array.isArray(ticketIds) || ticketIds.length !== 1 || ticketIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) return { success: false, message: 'Selecciona el tiquete de un pasajero para hacer check-in.' }
+    if (!Array.isArray(ticketIds) || ticketIds.length < 1 || ticketIds.length > 20 || ticketIds.some((id) => !Number.isSafeInteger(id) || id <= 0)) return { success: false, message: 'Selecciona uno o más tiquetes válidos para hacer check-in.' }
     const result = await db.transaction(async (tx) => {
       const destination = alias(ciudad, `checkin_confirmar_destino_${ticketIds[0]}`)
       const rows = await tx.select({ ticket: tiquete, purchase: reservaCompra, flight: vuelo, passenger: pasajero, origin: ciudad.nombre, zone: ciudad.zonaHoraria, destination: destination.nombre })
@@ -386,10 +672,10 @@ async function completarCheckinPropio(codigoReserva: string, ticketIds: number[]
           const horaSalida = new Intl.DateTimeFormat('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: row.zone }).format(salida)
           const baseUrl = (process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
           const [notification] = await tx.insert(notificacionCorreo).values({
-            destinatario: usuario.email,
+            destinatario: row.passenger.correo,
             asunto: `Pasabordo ${row.flight.codigoVuelo} · ${row.purchase.codigoReserva}`,
             cuerpo: [
-              `Hola ${usuario.nombre}. El check-in de ${row.passenger.nombres} ${row.passenger.apellidos} está confirmado.`,
+              `Hola ${row.passenger.nombres} ${row.passenger.apellidos}. Tu check-in está confirmado.`,
               `Vuelo ${row.flight.codigoVuelo}: ${row.origin} → ${row.destination}.`,
               `Fecha de salida: ${fechaSalida}. Hora local: ${horaSalida} (${row.zone}).`,
               `Clase ${row.ticket.clase}; silla ${row.ticket.numeroSilla}; reserva ${row.purchase.codigoReserva}.`,
@@ -409,7 +695,7 @@ async function completarCheckinPropio(codigoReserva: string, ticketIds: number[]
       })
       return { pasabordos, notificationIds }
     })
-    for (const notificationId of result.notificationIds) await procesarNotificacionInmediata(notificationId)
+    await Promise.all(result.notificationIds.map((notificationId) => procesarNotificacionInmediata(notificationId)))
     revalidatePath('/check-in'); revalidatePath('/mis-vuelos'); revalidatePath('/mis-reservas')
     return { success: true, message: `Check-in confirmado para ${result.pasabordos.length} tiquete(s). Ya puedes descargar el pasabordo.`, pasabordos: result.pasabordos }
   } catch (error) { return { success: false, message: error instanceof Error ? error.message : 'No fue posible completar el check-in.' } }
@@ -569,14 +855,13 @@ export async function convertirReservaEnCompra(form: FormData): Promise<{ succes
       await obtenerVuelosBloqueados(tx, [...new Set(reservedFlights.map((ticket) => ticket.id))])
       const pay=await procesarPagoEnTransaccion(tx,user.id,{metodo:payment.data.metodo,tarjetaId:payment.data.tarjetaId,tarjetaExternaValidada:Boolean(datosNuevos?.success),valor:Number(r.valorTotal),referencia:r.codigoReserva})
       await tx.update(reservaCompra).set({tipo:'COMPRA',estado:'PAGADA',venceEn:null,convertidaEn:new Date(),pagoId:pay.pagoId}).where(eq(reservaCompra.idReservaCompra,r.idReservaCompra))
-      await encolarCodigosReserva(tx,r.idReservaCompra,r.codigoReserva)
-      const confirmationId = await encolarConfirmacionCompra(tx, user.email, user.nombre, {
+      const confirmationIds = await encolarConfirmacionCompra(tx, {
         reservaId: r.idReservaCompra, codigoReserva: r.codigoReserva, referenciaPago: pay.referencia,
         totalPagado: pay.valor, metodoPago: pay.metodo,
       })
-      return { pay, confirmationId }
+      return { pay, confirmationIds }
     })
-    await procesarNotificacionInmediata(result.confirmationId)
+    await Promise.all(result.confirmationIds.map((notificationId) => procesarNotificacionInmediata(notificationId)))
     await limpiarEstadoVisitanteSeguro()
     revalidatePath('/mis-reservas'); revalidatePath('/mis-vuelos');return {success:true,reservaId:id.data,message:`Reserva pagada correctamente. Referencia ${result.pay.referencia}.`}
   }catch(error){return {success:false,message:error instanceof Error?error.message:'No fue posible pagar la reserva.'}}

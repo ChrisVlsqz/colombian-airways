@@ -107,8 +107,9 @@ function encodeHeader(value: string) {
   return `=?UTF-8?B?${Buffer.from(value).toString('base64')}?=`
 }
 
-function encodeBody(value: string) {
-  return Buffer.from(value).toString('base64').replace(/.{1,76}/g, '$&\r\n').trimEnd()
+function encodeBody(value: string | Buffer) {
+  const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value, 'utf8')
+  return bytes.toString('base64').replace(/.{1,76}/g, '$&\r\n').trimEnd()
 }
 
 export class EntregaCorreoIncierta extends Error {
@@ -201,11 +202,12 @@ function escaparHtml(value: string) {
   return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
 
-export async function enviarCorreoOtp(email: string, nombre: string, codigo: string, motivo: 'registro' | 'cambio-correo' | 'recuperacion') {
-  const accion = motivo === 'registro' ? 'completar tu registro' : motivo === 'cambio-correo' ? 'confirmar tu nuevo correo' : 'recuperar tu contraseña'
+export async function enviarCorreoOtp(email: string, nombre: string, codigo: string, motivo: 'registro' | 'cambio-correo' | 'recuperacion' | 'checkin') {
+  const accion = motivo === 'registro' ? 'completar tu registro' : motivo === 'cambio-correo' ? 'confirmar tu nuevo correo' : motivo === 'checkin' ? 'verificar tu identidad para el check-in' : 'recuperar tu contraseña'
   const nombreHtml = escaparHtml(nombre)
   const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;color:#1b1d22"><div style="max-width:560px;margin:32px auto;background:#fff;border-radius:12px;overflow:hidden"><div style="background:#6f0303;color:#fff;padding:24px 32px;font-size:20px;font-weight:bold">Colombian Airways</div><div style="padding:32px"><p>Hola ${nombreHtml},</p><p>Usa este código para ${accion}:</p><p style="font-size:32px;letter-spacing:8px;font-weight:bold;color:#6f0303;margin:24px 0">${codigo}</p><p>El código vence en 15 minutos. Si no solicitaste este proceso, puedes ignorar este mensaje.</p></div></div></body></html>`
-  await enviarCorreo(email, 'Tu código de verificación', `Hola ${nombre}, tu código para ${accion} es ${codigo}. Vence en 15 minutos.`, html)
+  const asunto = motivo === 'checkin' ? 'Código de verificación para tu check-in' : 'Tu código de verificación'
+  await enviarCorreo(email, asunto, `Hola ${nombre}, tu código para ${accion} es ${codigo}. Vence en 15 minutos.`, html)
 }
 
 export async function enviarClaveTemporalAdministrador(email: string, usuario: string, clave: string) {
@@ -291,7 +293,7 @@ export async function enviarCorreoPasabordo(destinatarios: string[], asunto: str
       `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodeBody(html),
       `--${boundary}`, `Content-Type: application/pdf; name="pasabordo-${datos.codigoVuelo}.pdf"`,
       `Content-Disposition: attachment; filename="pasabordo-${datos.codigoVuelo}.pdf"`, 'Content-Transfer-Encoding: base64', '',
-      encodeBody(Buffer.from(pdf).toString('base64')),
+      encodeBody(Buffer.from(pdf)),
       `--${boundary}--`, '.',
     ].join('\r\n')
     entregaIniciada = true

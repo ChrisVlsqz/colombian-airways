@@ -216,6 +216,7 @@ export async function iniciarSesion(
 ): Promise<{ success: boolean; message?: string; redirectTo?: string; inactive?: boolean }> {
   const usuario = String(formData.get('usuario') ?? '').trim()
   const contrasena = String(formData.get('contrasena') ?? '')
+  const returnTo = String(formData.get('returnTo') ?? '')
 
   if (!usuario || !contrasena) {
     return {
@@ -346,6 +347,7 @@ export async function iniciarSesion(
       .limit(1)
     return { success: true, redirectTo: p?.completo ? '/admin/dashboard' : '/perfil?completar=1' }
   }
+  if (datos?.role === 'cliente' && returnTo === '/check-in') return { success: true, redirectTo: '/check-in' }
   const pendiente = datos?.role === 'cliente' ? await obtenerReservaPendiente() : null
   if (pendiente) {
     try {
