@@ -13,6 +13,17 @@ import { construirItinerariosEscala, hubsParaEscala, type SegmentoProgramado } f
 import { archivarVuelosRealizados } from '@/lib/archivar-vuelos'
 import { liberarReservasVencidas } from '@/lib/reservas/planificador'
 
+function desplazarFecha(fecha: string, dias: number) {
+  const [year, month, day] = fecha.split('-').map(Number)
+  const value = new Date(Date.UTC(year, month - 1, day + dias))
+  return value.toISOString().slice(0, 10)
+}
+function aniversarioFecha(fecha: string) {
+  const [year, month, day] = fecha.split('-').map(Number)
+  const value = new Date(Date.UTC(year + 1, month - 1, day))
+  return value.toISOString().slice(0, 10)
+}
+
 const esquemaBusqueda = z.object({
   codigo: z.string().trim().max(30).optional(),
   origenId: z.coerce.number().int().positive().optional(),
@@ -217,6 +228,43 @@ export async function buscarVuelosMulticriterio(formData: FormData): Promise<Res
 /** HU-36: muestra el inventario inicial sin registrar una búsqueda vacía. */
 export async function vuelosInicialesDisponibles(): Promise<ResultadoBusqueda> {
   return ejecutarBusqueda({}, false)
+}
+
+/** Consulta vuelos de regreso directos en la fecha elegida, sin registrar búsqueda pública. */
+export async function buscarVuelosDeRegreso(input: { origenId: number; destinoId: number; fecha: string; clase: 'ECONOMICA' | 'PRIMERA' }) {
+  const parsed = esquemaBusqueda.safeParse({ origenId: input.origenId, destinoId: input.destinoId, fecha: input.fecha })
+  if (!parsed.success || input.clase !== 'ECONOMICA' && input.clase !== 'PRIMERA') return { success: false as const, message: 'Revisa la fecha del vuelo de regreso.', vuelos: [] }
+  try {
+    const origin = alias(ciudad, 'regreso_busqueda_origen')
+    const destination = alias(ciudad, 'regreso_busqueda_destino')
+    const rows = await db.select({ flight: vuelo, origin: origin.nombre, destination: destination.nombre, originZone: origin.zonaHoraria, destinationZone: destination.zonaHoraria })
+      .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
+      .innerJoin(origin, eq(origin.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
+      .where(and(eq(vuelo.idCiudadOrigen, input.origenId), eq(vuelo.idCiudadDestino, input.destinoId), eq(vuelo.fechaSalida, input.fecha), eq(vuelo.estado, 'PROGRAMADO'), eq(rutaAerea.activa, true)))
+      .orderBy(asc(vuelo.horaSalida)).limit(100)
+    const occupancy = await obtenerOcupacionVuelos(rows.map(({ flight }) => flight.idVuelo))
+    const vuelos = rows.filter(({ flight, originZone }) => {
+      const departure = convertirHoraLocalAInstante(`${flight.fechaSalida}T${flight.horaSalida.slice(0, 5)}`, originZone)
+      const booked = occupancy.get(flight.idVuelo)?.[input.clase] ?? 0
+      return cumpleAnticipacionMinima(departure) && flight[`capacidad${input.clase === 'PRIMERA' ? 'Primera' : 'Economica'}`] > booked
+    }).map(({ flight, origin, destination, originZone, destinationZone }) => ({
+      id: flight.idVuelo, codigo: flight.codigoVuelo, origen: origin, destino: destination, fechaSalida: flight.fechaSalida,
+      horaSalida: flight.horaSalida, fechaLlegada: flight.fechaLlegada, horaLlegada: flight.horaLlegada,
+      duracion: flight.duracionMinutos, escalas: 0, precio: input.clase === 'PRIMERA' ? flight.costoPrimera : flight.costoEconomica,
+      clase: input.clase, zonaOrigen: originZone, zonaDestino: destinationZone,
+    }))
+    return { success: true as const, vuelos }
+  } catch (error) {
+    console.error('Error buscando vuelos de regreso', error)
+    return { success: false as const, message: 'No fue posible consultar los vuelos de regreso.', vuelos: [] }
+  }
+}
+
+export async function buscarVuelosDeRegresoConLimites(input: { origenId: number; destinoId: number; fecha: string; fechaLlegadaIda: string; fechaSalidaIda: string; clase: 'ECONOMICA' | 'PRIMERA' }) {
+  const min = desplazarFecha(input.fechaLlegadaIda, 1)
+  const max = aniversarioFecha(input.fechaSalidaIda)
+  if (!min || !max || input.fecha < min || input.fecha > max) return { success: true as const, vuelos: [] }
+  return buscarVuelosDeRegreso({ origenId: input.origenId, destinoId: input.destinoId, fecha: input.fecha, clase: input.clase })
 }
 
 export async function crearIntencionReserva(intencion: IntencionReserva) {

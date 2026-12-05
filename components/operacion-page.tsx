@@ -29,6 +29,7 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
     originId: ciudad.idCiudad,
     destinationId: destino.idCiudad,
     zone: ciudad.zonaHoraria,
+    destinationZone: destino.zonaHoraria,
   }).from(vuelo)
     .innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
     .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
@@ -46,16 +47,29 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
   let finalDestinationId = row.destinationId
   let routeLabel = `${row.flight.codigoVuelo} · ${row.origin} → ${row.destination}`
   let baseEconomy = Number(row.flight.costoEconomica)
+  let baseFirst = Number(row.flight.costoPrimera)
+  let finalZone = row.destinationZone
+  let finalDestination = row.destination
+  let finalArrivalDate = row.flight.fechaLlegada
+  let finalArrivalTime = row.flight.horaLlegada
+  let itineraryDuration = row.flight.duracionMinutos
   if (selectedFlightIds.length > 1) {
     const lastDestination = alias(ciudad, 'operacion_ultimo_destino')
-    const [last] = await db.select({ flight: vuelo, destination: lastDestination.nombre, destinationId: lastDestination.idCiudad }).from(vuelo)
+    const [last] = await db.select({ flight: vuelo, destination: lastDestination.nombre, destinationId: lastDestination.idCiudad, zone: lastDestination.zonaHoraria }).from(vuelo)
       .innerJoin(lastDestination, eq(lastDestination.idCiudad, vuelo.idCiudadDestino))
       .where(and(eq(vuelo.idVuelo, selectedFlightIds.at(-1)!), eq(vuelo.estado, 'PROGRAMADO'))).limit(1)
     if (!last) notFound()
     finalDestinationId = last.destinationId
+    finalZone = last.zone
+    finalDestination = last.destination
+    finalArrivalDate = last.flight.fechaLlegada
+    finalArrivalTime = last.flight.horaLlegada
+    itineraryDuration += last.flight.duracionMinutos
     routeLabel = `${row.origin} → ${row.destination} → ${last.destination}`
     baseEconomy += Number(last.flight.costoEconomica)
+    baseFirst += Number(last.flight.costoPrimera)
   }
+
 
   const [perfilCliente, returnOptions] = await Promise.all([
     user ? db.select({
@@ -65,11 +79,11 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
       fechaNacimiento: perfil.fechaNacimiento,
       genero: perfil.genero,
     }).from(perfil).where(eq(perfil.userId, user.id)).limit(1) : Promise.resolve([]),
-    db.select({ id: vuelo.idVuelo, code: vuelo.codigoVuelo, departure: vuelo.fechaSalida }).from(vuelo)
+    db.select({ id: vuelo.idVuelo, code: vuelo.codigoVuelo, departure: vuelo.fechaSalida, time: vuelo.horaSalida }).from(vuelo)
       .innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
       .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
       .where(and(eq(vuelo.idCiudadOrigen, finalDestinationId), eq(vuelo.idCiudadDestino, row.originId), eq(vuelo.estado, 'PROGRAMADO'), gt(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS))))
-      .orderBy(asc(vuelo.fechaSalida)).limit(100),
+      .orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(100),
   ])
 
   const profile = perfilCliente[0]
@@ -123,7 +137,8 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
           claseInicial={claseInicial}
           vuelo={routeLabel}
           vueloIds={selectedFlightIds}
-          returnOptions={returnOptions.map((option) => ({ id: option.id, label: `${option.code} · ${option.departure}` }))}
+          returnRoute={{ originId: finalDestinationId, destinationId: row.originId, minimumDate: (() => { const date = new Date(`${row.flight.fechaLlegada}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + 1); return date.toISOString().slice(0, 10) })(), maximumDate: (() => { const date = new Date(`${row.flight.fechaSalida}T00:00:00Z`); date.setUTCFullYear(date.getUTCFullYear() + 1); return date.toISOString().slice(0, 10) })(), departureDate: row.flight.fechaSalida, initialOptions: returnOptions.map((option) => ({ id: option.id, codigo: option.code, fechaSalida: option.departure, horaSalida: option.time })) }}
+          outboundFlight={{ codigo: selectedFlightIds.length > 1 ? `${row.flight.codigoVuelo} + ${selectedFlightIds.length - 1} tramo${selectedFlightIds.length > 2 ? 's' : ''}` : row.flight.codigoVuelo, origen: row.origin, destino: finalDestination, fechaSalida: row.flight.fechaSalida, horaSalida: row.flight.horaSalida, fechaLlegada: finalArrivalDate, horaLlegada: finalArrivalTime, duracion: itineraryDuration, escalas: selectedFlightIds.length - 1, precio: price, precioEconomica: promoId && claseInicial === 'ECONOMICA' ? price : baseEconomy, precioPrimera: promoId && claseInicial === 'PRIMERA' ? price : baseFirst, clase: claseInicial, zonaOrigen: row.zone, zonaDestino: finalZone }}
           datosCliente={datosCliente}
           operacionInicial={pendingReservation?.vueloId === id ? pendingReservation : undefined}
           puedeAutocompletar={Boolean(user)}
