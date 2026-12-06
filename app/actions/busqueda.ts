@@ -231,16 +231,18 @@ export async function vuelosInicialesDisponibles(): Promise<ResultadoBusqueda> {
 }
 
 /** Consulta vuelos de regreso directos en la fecha elegida, sin registrar búsqueda pública. */
-export async function buscarVuelosDeRegreso(input: { origenId: number; destinoId: number; fecha: string; clase: 'ECONOMICA' | 'PRIMERA' }) {
+export async function buscarVuelosDeRegreso(input: { origenId: number; destinoId: number; fecha: string; clase: 'ECONOMICA' | 'PRIMERA'; salidaMinima?: Date }) {
   const parsed = esquemaBusqueda.safeParse({ origenId: input.origenId, destinoId: input.destinoId, fecha: input.fecha })
   if (!parsed.success || input.clase !== 'ECONOMICA' && input.clase !== 'PRIMERA') return { success: false as const, message: 'Revisa la fecha del vuelo de regreso.', vuelos: [] }
   try {
     const origin = alias(ciudad, 'regreso_busqueda_origen')
     const destination = alias(ciudad, 'regreso_busqueda_destino')
+    const conditions = [eq(vuelo.idCiudadOrigen, input.origenId), eq(vuelo.idCiudadDestino, input.destinoId), eq(vuelo.fechaSalida, input.fecha), eq(vuelo.estado, 'PROGRAMADO'), eq(rutaAerea.activa, true)]
+    if (input.salidaMinima) conditions.push(gte(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${origin.zonaHoraria}`, input.salidaMinima))
     const rows = await db.select({ flight: vuelo, origin: origin.nombre, destination: destination.nombre, originZone: origin.zonaHoraria, destinationZone: destination.zonaHoraria })
       .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
       .innerJoin(origin, eq(origin.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
-      .where(and(eq(vuelo.idCiudadOrigen, input.origenId), eq(vuelo.idCiudadDestino, input.destinoId), eq(vuelo.fechaSalida, input.fecha), eq(vuelo.estado, 'PROGRAMADO'), eq(rutaAerea.activa, true)))
+      .where(and(...conditions))
       .orderBy(asc(vuelo.horaSalida)).limit(100)
     const occupancy = await obtenerOcupacionVuelos(rows.map(({ flight }) => flight.idVuelo))
     const vuelos = rows.filter(({ flight, originZone }) => {
@@ -260,11 +262,20 @@ export async function buscarVuelosDeRegreso(input: { origenId: number; destinoId
   }
 }
 
-export async function buscarVuelosDeRegresoConLimites(input: { origenId: number; destinoId: number; fecha: string; fechaLlegadaIda: string; fechaSalidaIda: string; clase: 'ECONOMICA' | 'PRIMERA' }) {
-  const min = desplazarFecha(input.fechaLlegadaIda, 1)
-  const max = aniversarioFecha(input.fechaSalidaIda)
-  if (!min || !max || input.fecha < min || input.fecha > max) return { success: true as const, vuelos: [] }
-  return buscarVuelosDeRegreso({ origenId: input.origenId, destinoId: input.destinoId, fecha: input.fecha, clase: input.clase })
+export async function buscarVuelosDeRegresoConLimites(input: { origenId: number; destinoId: number; fecha: string; vueloIdIda: number; clase: 'ECONOMICA' | 'PRIMERA' }) {
+  if (!Number.isSafeInteger(input.vueloIdIda) || input.vueloIdIda <= 0) return { success: true as const, vuelos: [] }
+  const destination = alias(ciudad, 'limite_regreso_destino')
+  const [outbound] = await db.select({ flight: vuelo, originId: ciudad.idCiudad, destinationId: destination.idCiudad, destinationZone: destination.zonaHoraria })
+    .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
+    .where(and(eq(vuelo.idVuelo, input.vueloIdIda), eq(vuelo.idCiudadDestino, input.origenId), eq(vuelo.estado, 'PROGRAMADO'))).limit(1)
+  if (!outbound || outbound.destinationId !== input.origenId || outbound.originId !== input.destinoId) return { success: true as const, vuelos: [] }
+  const arrival = convertirHoraLocalAInstante(`${outbound.flight.fechaLlegada}T${outbound.flight.horaLlegada.slice(0, 5)}`, outbound.destinationZone)
+  const salidaMinima = new Date(arrival.getTime() + 12 * 60 * 60_000)
+  const maximumDate = aniversarioFecha(outbound.flight.fechaSalida)
+  const minParts = new Intl.DateTimeFormat('en-CA', { timeZone: outbound.destinationZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(salidaMinima)
+  const minLocalDate = `${minParts.find((part) => part.type === 'year')?.value}-${minParts.find((part) => part.type === 'month')?.value}-${minParts.find((part) => part.type === 'day')?.value}`
+  if (input.fecha < minLocalDate || input.fecha > maximumDate) return { success: true as const, vuelos: [] }
+  return buscarVuelosDeRegreso({ origenId: input.origenId, destinoId: input.destinoId, fecha: input.fecha, clase: input.clase, salidaMinima })
 }
 
 export async function crearIntencionReserva(intencion: IntencionReserva) {

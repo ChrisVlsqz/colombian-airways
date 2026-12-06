@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, gt, sql } from 'drizzle-orm'
 import { notFound, redirect } from 'next/navigation'
 import { PageShell, Panel } from '@/components/page-shell'
 import { OperacionForm } from '@/components/operacion-form'
@@ -70,6 +70,11 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
     baseFirst += Number(last.flight.costoPrimera)
   }
 
+  const llegadaInstante = convertirHoraLocalAInstante(`${finalArrivalDate}T${finalArrivalTime.slice(0, 5)}`, finalZone)
+  const salidaMinimaRegreso = new Date(llegadaInstante.getTime() + 12 * 60 * 60_000)
+  const minRegresoParts = new Intl.DateTimeFormat('en-CA', { timeZone: finalZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(salidaMinimaRegreso)
+  const minimumReturnDate = `${minRegresoParts.find((part) => part.type === 'year')?.value}-${minRegresoParts.find((part) => part.type === 'month')?.value}-${minRegresoParts.find((part) => part.type === 'day')?.value}`
+
 
   const [perfilCliente, returnOptions] = await Promise.all([
     user ? db.select({
@@ -82,7 +87,7 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
     db.select({ id: vuelo.idVuelo, code: vuelo.codigoVuelo, departure: vuelo.fechaSalida, time: vuelo.horaSalida }).from(vuelo)
       .innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
       .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
-      .where(and(eq(vuelo.idCiudadOrigen, finalDestinationId), eq(vuelo.idCiudadDestino, row.originId), eq(vuelo.estado, 'PROGRAMADO'), gt(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS))))
+      .where(and(eq(vuelo.idCiudadOrigen, finalDestinationId), eq(vuelo.idCiudadDestino, row.originId), eq(vuelo.estado, 'PROGRAMADO'), gt(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS)), gte(sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`, salidaMinimaRegreso)))
       .orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(100),
   ])
 
@@ -137,7 +142,7 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
           claseInicial={claseInicial}
           vuelo={routeLabel}
           vueloIds={selectedFlightIds}
-          returnRoute={{ originId: finalDestinationId, destinationId: row.originId, minimumDate: (() => { const date = new Date(`${row.flight.fechaLlegada}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + 1); return date.toISOString().slice(0, 10) })(), maximumDate: (() => { const date = new Date(`${row.flight.fechaSalida}T00:00:00Z`); date.setUTCFullYear(date.getUTCFullYear() + 1); return date.toISOString().slice(0, 10) })(), departureDate: row.flight.fechaSalida, initialOptions: returnOptions.map((option) => ({ id: option.id, codigo: option.code, fechaSalida: option.departure, horaSalida: option.time })) }}
+          returnRoute={{ originId: finalDestinationId, destinationId: row.originId, minimumDate: minimumReturnDate, maximumDate: (() => { const date = new Date(`${row.flight.fechaSalida}T00:00:00Z`); date.setUTCFullYear(date.getUTCFullYear() + 1); return date.toISOString().slice(0, 10) })(), vueloIdIda: selectedFlightIds.at(-1) ?? id, initialOptions: returnOptions.map((option) => ({ id: option.id, codigo: option.code, fechaSalida: option.departure, horaSalida: option.time })) }}
           outboundFlight={{ codigo: selectedFlightIds.length > 1 ? `${row.flight.codigoVuelo} + ${selectedFlightIds.length - 1} tramo${selectedFlightIds.length > 2 ? 's' : ''}` : row.flight.codigoVuelo, origen: row.origin, destino: finalDestination, fechaSalida: row.flight.fechaSalida, horaSalida: row.flight.horaSalida, fechaLlegada: finalArrivalDate, horaLlegada: finalArrivalTime, duracion: itineraryDuration, escalas: selectedFlightIds.length - 1, precio: price, precioEconomica: promoId && claseInicial === 'ECONOMICA' ? price : baseEconomy, precioPrimera: promoId && claseInicial === 'PRIMERA' ? price : baseFirst, clase: claseInicial, zonaOrigen: row.zone, zonaDestino: finalZone }}
           datosCliente={datosCliente}
           operacionInicial={pendingReservation?.vueloId === id ? pendingReservation : undefined}

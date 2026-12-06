@@ -64,7 +64,7 @@ export function OperacionForm({
   promoId?: number
   claseInicial: 'ECONOMICA' | 'PRIMERA'
   vuelo: string
-  returnRoute: { originId: number; destinationId: number; minimumDate: string; maximumDate: string; departureDate: string; initialOptions: { id: number; codigo: string; fechaSalida: string; horaSalida: string }[] }
+  returnRoute: { originId: number; destinationId: number; minimumDate: string; maximumDate: string; vueloIdIda: number; initialOptions: { id: number; codigo: string; fechaSalida: string; horaSalida: string }[] }
   outboundFlight: VueloResumen
   datosCliente: Viajero
   operacionInicial?: OperacionInput
@@ -91,13 +91,13 @@ export function OperacionForm({
     if (!fechaRegreso || tipoTrayecto !== 'COMPLETO') { setVuelosRegreso([]); setVueloRegreso(null); return }
     let cancelado = false
     setCargandoRegresos(true); setErrorRegresos('')
-    void buscarVuelosDeRegresoConLimites({ origenId: returnRoute.originId, destinoId: returnRoute.destinationId, fecha: fechaRegreso, fechaLlegadaIda: returnRoute.minimumDate, fechaSalidaIda: returnRoute.departureDate, clase }).then((result) => {
+    void buscarVuelosDeRegresoConLimites({ origenId: returnRoute.originId, destinoId: returnRoute.destinationId, fecha: fechaRegreso, vueloIdIda: returnRoute.vueloIdIda, clase }).then((result) => {
       if (cancelado) return
       if (!result.success) { setVuelosRegreso([]); setErrorRegresos(result.message ?? 'No fue posible cargar los vuelos.'); return }
       setVuelosRegreso(result.vuelos)
     }).catch(() => { if (!cancelado) setErrorRegresos('No fue posible consultar los vuelos de regreso.') }).finally(() => { if (!cancelado) setCargandoRegresos(false) })
     return () => { cancelado = true }
-  }, [fechaRegreso, tipoTrayecto, clase, returnRoute.originId, returnRoute.destinationId])
+  }, [fechaRegreso, tipoTrayecto, clase, returnRoute.originId, returnRoute.destinationId, returnRoute.vueloIdIda])
 
   function actualizarViajero(index: number, campo: keyof Viajero, valor: string) {
     setViajeros((actuales) => actuales.map((viajero, i) => i === index
@@ -196,6 +196,7 @@ export function OperacionForm({
         <div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{vueloRegreso ? 'Regreso seleccionado' : 'Paso pendiente'}</p><h2 id="regreso-titulo" className="mt-1 font-heading text-lg font-semibold">3 · Elige tu vuelo de regreso</h2><p className="text-sm text-muted-foreground">Ruta {vueloRegreso?.origen ?? 'de vuelta'} → {vueloRegreso?.destino ?? 'de ida'} · {clase === 'PRIMERA' ? 'Primera clase' : 'Económica'}</p></div>
         <label className="flex max-w-sm flex-col gap-1.5 text-sm font-medium">Fecha de regreso
           <input type="date" required min={returnRoute.minimumDate} max={returnRoute.maximumDate} value={fechaRegreso} onChange={(event) => { setFechaRegreso(event.target.value); setVueloRegreso(null); setMostrarListaRegresos(true); setErrorRegresos('') }} className="h-10 rounded-md border bg-background px-3" />
+          <span className="text-xs font-normal text-muted-foreground">El regreso debe despegar al menos 12 horas después de la llegada al destino.</span>
         </label>
         {vueloRegreso && !mostrarListaRegresos ? <article className="space-y-4 rounded-lg border-2 border-primary bg-primary/[0.035] p-4" aria-live="polite">
           <div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Vuelo seleccionado · {vueloRegreso.codigo}</span><span className="rounded-full border px-2.5 py-1 text-xs">{clase === 'PRIMERA' ? 'Primera clase' : 'Económica'}</span></div>

@@ -199,7 +199,7 @@ Entre paréntesis se indica la iteración asignada a cada historia de usuario.
 
 | Historia de usuario |
 | :---- |
-| **Número: HU-08** |
+| **Número: HU-08**   -    **Nombre: Recuperar acceso a la cuenta**|
 | **Prioridad en Negocio: Alta** |
 | **Rol:** Usuario con cuenta, correo y perfil con fecha de nacimiento registrados |
 | **Descripción:** Como usuario, quiero recuperar el acceso a mi cuenta mediante una verificación temporal para volver a ingresar si olvidé mi contraseña. Trazabilidad: RF-53 · CU-08 |
@@ -318,7 +318,7 @@ Entre paréntesis se indica la iteración asignada a cada historia de usuario.
 
 | Historia de usuario |
 | :---- |
-| **Número: HU-18** |
+| **Número: HU-18** - **Consultar el dashboard administrativo** |
 | **Prioridad en Negocio: Media** |
 | **Rol:** Administrador |
 | **Descripción:** Como administrador, quiero ver un resumen operativo y atajos para llegar rápidamente a vuelos, noticias y mensajes. Trazabilidad: RF-55 · CU-18 |
@@ -329,7 +329,7 @@ Entre paréntesis se indica la iteración asignada a cada historia de usuario.
 
 | Historia de usuario |
 | :---- |
-| **Número: HU-19** |
+| **Número: HU-19** - **Gestionar imágenes de destinos**|
 | **Prioridad en Negocio: Media** |
 | **Rol:** Administrador |
 | **Descripción:** Como administrador, quiero gestionar las imágenes asociadas a los destinos del catálogo para mantener actualizada su presentación en la experiencia de viaje. Trazabilidad: RF-55 · CU-19 |
@@ -427,7 +427,7 @@ Entre paréntesis se indica la iteración asignada a cada historia de usuario.
 
 | Historia de usuario |
 | :---- |
-| **Número: HU-27** |
+| **Número: HU-27** - **Reanudar una intención de reserva** |
 | **Prioridad en Negocio: Alta** |
 | **Rol:** Visitante y Cliente |
 | **Descripción:** Como visitante, quiero conservar mi selección mientras inicio sesión o verifico mi cuenta para continuar el proceso de reserva sin volver a ingresar los datos. Trazabilidad: RF-54 · CU-27 |
@@ -595,7 +595,7 @@ Entre paréntesis se indica la iteración asignada a cada historia de usuario.
 
 | Historia de usuario |
 | :---- |
-| **Número: HU-41** |
+| **Número: HU-41** - **Buscar itinerarios con una escala** |
 | **Prioridad en Negocio: Alta** |
 | **Rol:** Visitante y Cliente |
 | **Descripción:** Como viajero, quiero buscar vuelos con una escala cuando no existe un vuelo directo para mi ruta. Trazabilidad: RF-52 · CU-41 |
@@ -631,7 +631,7 @@ Entre paréntesis se indica la iteración asignada a cada historia de usuario.
 
 | Historia de usuario |
 | :---- |
-| **Número: HU-44** |
+| **Número: HU-44** - **Consultar auditoría y seguridad administrativa** |
 | **Prioridad en Negocio: Media** |
 | **Rol:** Root |
 | **Descripción:** Como root, quiero administrar cuentas administrativas y revisar eventos de seguridad y auditoría para controlar el acceso privilegiado. Trazabilidad: RF-55 · CU-44 |
@@ -644,7 +644,7 @@ Entre paréntesis se indica la iteración asignada a cada historia de usuario.
 
 | Historia de usuario |
 | :---- |
-| **Número: HU-45** |
+| **Número: HU-45** - **Consultar inicio personalizado del cliente** |
 | **Prioridad en Negocio: Alta** |
 | **Rol:** Cliente |
 | **Descripción:** Como cliente, quiero ver una bienvenida personalizada con vuelos recomendados y accesos a mis servicios para gestionar mis viajes desde el inicio. Trazabilidad: RF-57 · CU-45 |

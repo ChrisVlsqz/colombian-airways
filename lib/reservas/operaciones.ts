@@ -60,7 +60,8 @@ export async function validarTrayecto(tx: Parameters<Parameters<typeof db.transa
     }
     const arrival = convertirHoraLocalAInstante(`${end.vuelo.fechaLlegada}T${end.vuelo.horaLlegada.slice(0, 5)}`, end.zonaDestino)
     const returnDeparture = convertirHoraLocalAInstante(`${regreso.vuelo.fechaSalida}T${regreso.vuelo.horaSalida.slice(0, 5)}`, regreso.zonaOrigen)
-    if (returnDeparture <= arrival) throw new Error('El vuelo de regreso debe salir después de la llegada del vuelo de ida.')
+    const minimumReturnDeparture = new Date(arrival.getTime() + 12 * 60 * 60_000)
+    if (returnDeparture < minimumReturnDeparture) throw new Error('El vuelo de regreso debe salir al menos 12 horas después de la llegada al destino.')
   }
   for (const flight of flights) {
     if (grupoTieneMenoresSinAdulto(data.viajeros, flight.vuelo.fechaSalida)) {

@@ -25,7 +25,7 @@ export default async function MisVuelosPage({ searchParams }: { searchParams: Pr
   if (filters.desde && /^\d{4}-\d{2}-\d{2}$/.test(filters.desde)) conditions.push(gte(vuelo.fechaSalida, filters.desde))
   if (filters.hasta && /^\d{4}-\d{2}-\d{2}$/.test(filters.hasta)) conditions.push(lte(vuelo.fechaSalida, filters.hasta))
   const criteria = and(...conditions)
-  const baseQuery = db.select({ purchaseId: reservaCompra.idReservaCompra, code: reservaCompra.codigoReserva, flight: vuelo.codigoVuelo, origin: origin.nombre, originImage: origin.imagenUrl, destination: destination.nombre, destinationImage: destination.imagenUrl, date: vuelo.fechaSalida, time: vuelo.horaSalida, ticket: tiquete.idTiquete, seat: tiquete.numeroSilla, className: tiquete.clase, passenger: pasajero.nombres, ticketState: tiquete.estado, tramo: tiquete.tramo })
+  const baseQuery = db.select({ purchaseId: reservaCompra.idReservaCompra, code: reservaCompra.codigoReserva, purchaseTotal: reservaCompra.valorTotal, ticketAmount: tiquete.valorPagado, flight: vuelo.codigoVuelo, origin: origin.nombre, originImage: origin.imagenUrl, destination: destination.nombre, destinationImage: destination.imagenUrl, date: vuelo.fechaSalida, time: vuelo.horaSalida, ticket: tiquete.idTiquete, seat: tiquete.numeroSilla, className: tiquete.clase, passenger: pasajero.nombres, ticketState: tiquete.estado, tramo: tiquete.tramo })
     .from(reservaCompra).innerJoin(tiquete, eq(tiquete.reservaCompraId, reservaCompra.idReservaCompra)).innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId)).innerJoin(pasajero, eq(pasajero.idPasajero, tiquete.pasajeroId)).innerJoin(origin, eq(origin.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
     .where(criteria)
   const [totalRows] = await db.select({ total: count() }).from(reservaCompra)
@@ -69,6 +69,11 @@ export default async function MisVuelosPage({ searchParams }: { searchParams: Pr
       </div>
       <p className="text-sm">Salida: <FormattedFlightDateTime date={r.date} time={r.time}/></p>
       <p className="text-sm text-muted-foreground">{r.passenger} · {r.className === 'PRIMERA' ? 'Primera clase' : 'Económica'} · silla {r.seat}</p>
+      <div className="grid gap-2 rounded-lg border bg-muted/20 p-3 text-sm sm:grid-cols-3">
+        <p><span className="text-muted-foreground">Código de reserva para el check-in:</span> <strong className="break-all">{r.code}</strong></p>
+        <p><span className="text-muted-foreground">Valor pagado por este tiquete:</span> <strong>COP {Number(r.ticketAmount).toLocaleString('es-CO')}</strong></p>
+        <p><span className="text-muted-foreground">Total pagado por la compra:</span> <strong>COP {Number(r.purchaseTotal).toLocaleString('es-CO')}</strong></p>
+      </div>
       <p className="text-xs text-slate-400">Código de vuelo: {r.flight}</p>
       <p className="text-xs text-muted-foreground">{r.ticketState === 'ACTIVO' ? 'Tiquete confirmado' : r.ticketState}</p>
       {operations.get(r.purchaseId)?.find((item) => item.id === r.ticket) && <OperacionesTiquete item={operations.get(r.purchaseId)!.find((item) => item.id === r.ticket)!}/>}
