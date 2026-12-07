@@ -2,12 +2,14 @@
 
 import { useEffect, useEffectEvent } from 'react'
 import { cerrarSesion } from '@/app/actions/auth'
+import { limpiarBorradoresReservaCliente } from '@/lib/reservas/borrador-cliente'
 
 const EVENTOS = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll'] as const
 
 /** HU-03: cierra la sesión automáticamente tras el periodo de inactividad configurado. */
 export function InactivityWatcher({ minutos }: { minutos: number }) {
   const expirar = useEffectEvent(() => {
+    limpiarBorradoresReservaCliente()
     cerrarSesion('inactividad')
   })
 

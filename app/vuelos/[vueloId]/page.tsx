@@ -9,6 +9,7 @@ import { db } from '@/lib/db'
 import { ciudad, noticia, promocion, rutaAerea, vuelo } from '@/lib/db/schema'
 import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
 import { convertirHoraLocalAInstante, cumpleAnticipacionMinima } from '@/lib/vuelos'
+import { calcularPrecioPromocional } from '@/lib/promociones'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,7 +49,7 @@ export default async function DetalleVueloPage({ params }: { params: Promise<{ v
         <div><h2 className="font-heading text-xl font-semibold">Tarifas y disponibilidad</h2><p className="mt-1 text-sm text-muted-foreground">Selecciona la clase para iniciar tu reserva.</p></div>
         {options.map((option) => <div key={option.className} className="space-y-3 rounded-lg border p-4">
           <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold">{option.label}</h3><p className="text-sm text-muted-foreground">{option.available} de {option.capacity} cupos disponibles</p></div>{option.promo && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800">Promoción</span>}</div>
-          <div><p className="text-xs text-muted-foreground">Precio por viajero</p>{option.promo && <p className="text-sm text-muted-foreground line-through">COP {option.base.toLocaleString('es-CO')}</p>}<p className="text-xl font-bold">COP {Number(option.promo?.promo.valorPromocional ?? option.base).toLocaleString('es-CO')}</p></div>
+          <div><p className="text-xs text-muted-foreground">Precio por viajero</p>{option.promo && <p className="text-sm text-muted-foreground line-through">COP {option.base.toLocaleString('es-CO')}</p>}<p className="text-xl font-bold">COP {(option.promo ? calcularPrecioPromocional(option.base, Number(option.promo.promo.valorPromocional), option.promo.title) : option.base).toLocaleString('es-CO')}</p></div>
           {option.promo && <div className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900"><p className="font-medium">{option.promo.title.replace(/^Promoción \[CLASE=[^\]]+\]\s*/, '')}</p><p className="mt-1">{option.promo.content}</p><p className="mt-1 text-xs">{option.promo.promo.cuposDisponibles} cupos promocionales · vence {option.promo.promo.fechaExpiracion.toLocaleDateString('es-CO')}</p></div>}
           {option.available > 0 ? <ReservationIntentButton vueloId={id} clase={option.className} promocionId={option.promo?.promo.idPromocion ?? null} label="Reservar este vuelo" /> : <p className="text-sm text-muted-foreground">No hay cupos disponibles en esta clase.</p>}
         </div>)}

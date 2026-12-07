@@ -8,6 +8,7 @@ import { requerirUsuario } from '@/lib/session'
 import { reservaVencida } from '@/lib/reservas/reglas'
 import { liberarReservasVencidas } from '@/lib/reservas/planificador'
 import { PurchaseStepper } from '@/components/purchase-stepper'
+import { BorradorReservaLink } from '@/components/borrador-reserva-link'
 import Link from 'next/link'
 
 export const metadata = { title: 'Mis reservas' }
@@ -56,6 +57,7 @@ export default async function MisReservasPage({ searchParams }: { searchParams: 
   })
   return <PageShell titulo="Mis reservas" descripcion="Consulta tus reservas, paga las que siguen vigentes o revisa su estado." ancho="max-w-5xl">
     <PurchaseStepper current={3} />
+    <BorradorReservaLink userId={user.id} />
     <form method="get" className="mb-5 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
       <label className="flex flex-col gap-1 text-sm">Estado<select name="estado" defaultValue={validStatus} className="h-10 rounded-md border bg-background px-3"><option value="TODOS">Todos</option><option value="VIGENTES">Vigentes</option><option value="CANCELADAS">Canceladas</option><option value="VENCIDAS">Vencidas</option></select></label>
       <label className="flex flex-col gap-1 text-sm">Desde<input type="date" name="desde" defaultValue={dateValid(filtros.desde) ? filtros.desde : ''} className="h-10 rounded-md border bg-background px-3"/></label>

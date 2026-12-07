@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { cerrarSesion } from '@/app/actions/auth'
+import { limpiarBorradoresReservaCliente } from '@/lib/reservas/borrador-cliente'
 
 export function LogoutButton({ iconOnly = false }: { iconOnly?: boolean }) {
   const [abierto, setAbierto] = useState(false)
@@ -44,7 +45,7 @@ export function LogoutButton({ iconOnly = false }: { iconOnly?: boolean }) {
             <AlertDialogCancel disabled={pendiente}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               disabled={pendiente}
-              onClick={() => startTransition(() => cerrarSesion())}
+              onClick={() => { limpiarBorradoresReservaCliente(); startTransition(() => cerrarSesion()) }}
             >
               {pendiente ? 'Cerrando…' : 'Cerrar sesión'}
             </AlertDialogAction>

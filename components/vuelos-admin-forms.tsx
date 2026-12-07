@@ -150,16 +150,22 @@ export function ProgramarVueloForm({ ciudades, initial }: { ciudades: CiudadRuta
   </form>
 }
 
-export function PromocionForm({ idVuelo, preciosBase, clases, maxVigencia }: { idVuelo: number; preciosBase: { CLASE_ECONOMICA: string; PRIMERA_CLASE: string }; clases: { valor: string; nombre: string; disponibles: number }[]; maxVigencia: string }) {
+export function PromocionForm({ idVuelo, preciosBase, clases, maxVigencia, fechaSalida, horaSalida }: { idVuelo: number; preciosBase: { CLASE_ECONOMICA: string; PRIMERA_CLASE: string }; clases: { valor: string; nombre: string; disponibles: number }[]; maxVigencia: string; fechaSalida: string; horaSalida: string }) {
   const { formRef, handleSubmit, resultado, pendiente } = useEnvioVuelo(aplicarPromocion)
   const [clase, setClase] = useState<'PRIMERA_CLASE' | 'CLASE_ECONOMICA'>((clases[0]?.valor as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA') ?? 'CLASE_ECONOMICA')
-  return <form ref={formRef} onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 rounded-lg border p-4" noValidate>
+  const [descuento, setDescuento] = useState('')
+  const precioBase = Number(preciosBase[clase])
+  const descuentoNumero = Number(descuento)
+  const precioFinal = descuento && Number.isFinite(descuentoNumero) && descuentoNumero > 0 && descuentoNumero < precioBase ? precioBase - descuentoNumero : null
+  return <form ref={formRef} onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 rounded-lg border p-4">
     <h3 className="font-semibold">Aplicar promoción</h3>
     <input type="hidden" name="idVuelo" value={idVuelo} />
+    <p className="rounded-md bg-muted/50 p-3 text-sm">Salida del vuelo: <strong>{fechaSalida} · {horaSalida.slice(0,5)}</strong></p>
     <label className="flex flex-col gap-1 text-sm">Clase
       <select name="tipoClase" required value={clase} onChange={(event) => setClase(event.target.value as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA')} className="h-10 rounded-md border bg-background px-3">{clases.map((c) => <option key={c.valor} value={c.valor}>{c.nombre} · {c.disponibles} disponibles</option>)}</select>
     </label>
-    <Campo etiqueta="Tarifa promocional (COP)" name="valorPromocional" type="number" min="1" max={Number(preciosBase[clase === 'PRIMERA_CLASE' ? 'PRIMERA_CLASE' : 'CLASE_ECONOMICA']) - 1} step="100" required />
+    <label className="flex flex-col gap-1 text-sm">Descuento por tiquete (COP)<input name="valorPromocional" type="number" min="1" max={Math.max(0, precioBase - 1)} step="1" required value={descuento} onChange={(event) => setDescuento(event.target.value)} className="h-10 rounded-md border bg-background px-3"/><span className="text-xs text-muted-foreground">Precio actual: COP {precioBase.toLocaleString('es-CO')}</span></label>
+    <p aria-live="polite" className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">Precio final con promoción: <strong>{precioFinal === null ? 'Ingresa un descuento menor al precio actual.' : `COP ${precioFinal.toLocaleString('es-CO')}`}</strong></p>
     <Campo etiqueta="Número de cupos" name="cuposCubiertos" type="number" min="1" step="1" required />
     <Campo etiqueta="Vigente hasta (hora de Bogotá)" name="vigenteHasta" type="datetime-local" max={maxVigencia} required />
     {resultado && <AlertaFormulario tipo={resultado.success ? 'exito' : 'error'}>{resultado.message}</AlertaFormulario>}

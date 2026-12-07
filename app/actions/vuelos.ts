@@ -17,6 +17,7 @@ import {
 } from '@/lib/vuelos'
 import { esRutaDirectaPermitida } from '@/lib/vuelos/red-aerea'
 import { estimarDuracionVueloMinutos } from '@/lib/vuelos/estimacion-duracion'
+import { calcularPrecioPromocional, MARCADOR_PROMOCION_DESCUENTO } from '@/lib/promociones'
 
 export type ResultadoVuelos = { success: boolean; message: string; codigo?: string }
 
@@ -142,8 +143,8 @@ export async function editarVuelo(formData: FormData): Promise<ResultadoVuelos> 
       .where(and(eq(promocion.idVuelo, id), eq(promocion.activa, true), eq(noticia.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0)))
     if (promocionesActivas.some((promo) => {
       const esPrimera = promo.titulo.startsWith('Promoción [CLASE=PRIMERA_CLASE]')
-      const tarifaBase = esPrimera ? datos.costoPrimera : datos.costoEconomica
-      return tarifaBase <= Number(promo.valor)
+      const tarifaBase = Number(esPrimera ? datos.costoPrimera : datos.costoEconomica)
+      return calcularPrecioPromocional(tarifaBase, Number(promo.valor), promo.titulo) >= tarifaBase
     })) {
       throw new Error('El nuevo costo debe ser mayor que las promociones activas. Ajusta o desactiva esas promociones antes de cambiar el precio base.')
     }
@@ -300,7 +301,7 @@ export async function aplicarPromocion(formData: FormData): Promise<ResultadoVue
       if (promoHasta > salidaExacta) throw new Error('La promoción debe vencer a más tardar en la fecha y hora de salida del vuelo.')
 
       const tarifaBase = d.tipoClase === 'PRIMERA_CLASE' ? Number(actual.costoPrimera) : Number(actual.costoEconomica)
-      if (d.valorPromocional >= tarifaBase) throw new Error('La tarifa promocional debe ser menor que la tarifa vigente para esa clase.')
+      if (d.valorPromocional >= tarifaBase) throw new Error('El descuento debe ser menor que el precio actual del tiquete.')
 
       const now = new Date()
       const promosActivas = await tx.select({ id: promocion.idPromocion, expira: promocion.fechaExpiracion, cupos: promocion.cuposDisponibles })
@@ -327,8 +328,9 @@ export async function aplicarPromocion(formData: FormData): Promise<ResultadoVue
       if (d.cuposCubiertos > disponibles) throw new Error(`Solo hay ${disponibles} cupo(s) libres en esta clase para promocionar.`)
 
       const ruta = await obtenerCiudades(actual.idCiudadOrigen, actual.idCiudadDestino)
-      const prefijo = `Promoción [CLASE=${d.tipoClase}]`
-      const contenido = `${ruta.origen.nombre} → ${ruta.destino.nombre}. Vuelo ${actual.codigoVuelo}. ${d.cuposCubiertos} cupos de ${d.tipoClase === 'PRIMERA_CLASE' ? 'primera clase' : 'clase económica'} a COP ${d.valorPromocional.toLocaleString('es-CO')}.`
+      const prefijo = `Promoción [CLASE=${d.tipoClase}]${MARCADOR_PROMOCION_DESCUENTO}`
+      const precioFinal = tarifaBase - d.valorPromocional
+      const contenido = `${ruta.origen.nombre} → ${ruta.destino.nombre}. Vuelo ${actual.codigoVuelo}. Salida ${actual.fechaSalida} ${actual.horaSalida.slice(0,5)}. ${d.cuposCubiertos} cupos de ${d.tipoClase === 'PRIMERA_CLASE' ? 'primera clase' : 'clase económica'} con descuento de COP ${d.valorPromocional.toLocaleString('es-CO')}; precio final COP ${precioFinal.toLocaleString('es-CO')}.`
       const [promo] = await tx.insert(promocion).values({ idVuelo: d.idVuelo, valorPromocional: d.valorPromocional.toFixed(2), cuposCubiertos: d.cuposCubiertos, cuposDisponibles: d.cuposCubiertos, fechaExpiracion: promoHasta }).returning({ id: promocion.idPromocion })
       await tx.insert(noticia).values({ titulo: `${prefijo} · ${actual.codigoVuelo}`, contenido, tipo: 'PROMOCION', idVuelo: d.idVuelo, idPromocion: promo.id })
       return promo.id

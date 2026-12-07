@@ -12,6 +12,7 @@ import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
 import { construirItinerariosEscala, hubsParaEscala, type SegmentoProgramado } from '@/lib/vuelos/red-aerea'
 import { archivarVuelosRealizados } from '@/lib/archivar-vuelos'
 import { liberarReservasVencidas } from '@/lib/reservas/planificador'
+import { calcularPrecioPromocional } from '@/lib/promociones'
 
 function desplazarFecha(fecha: string, dias: number) {
   const [year, month, day] = fecha.split('-').map(Number)
@@ -207,7 +208,9 @@ async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise
       capacidadEconomica: f.capacidadEconomica, disponiblesPrimera, disponiblesEconomica, imagenDestino, zonaOrigen, zonaDestino,
       promociones: promociones.filter((p) => p.promo.idVuelo === f.idVuelo).flatMap((p) => {
         const match = /^Promoción \[CLASE=(PRIMERA_CLASE|CLASE_ECONOMICA)\]/.exec(p.titulo)
-        return match ? [{ id: p.promo.idPromocion, clase: match[1] as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA', tarifa: p.promo.valorPromocional, cupos: p.promo.cuposDisponibles, expiracion: p.promo.fechaExpiracion.toISOString() }] : []
+        const clase = match?.[1] as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA' | undefined
+        const base = clase === 'PRIMERA_CLASE' ? Number(f.costoPrimera) : Number(f.costoEconomica)
+        return clase ? [{ id: p.promo.idPromocion, clase, tarifa: String(calcularPrecioPromocional(base, Number(p.promo.valorPromocional), p.titulo)), cupos: p.promo.cuposDisponibles, expiracion: p.promo.fechaExpiracion.toISOString() }] : []
       }),
     }))
     const itinerarios = await buscarItinerarios(d)

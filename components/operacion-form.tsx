@@ -58,6 +58,7 @@ export function OperacionForm({
   datosCliente,
   operacionInicial,
   puedeAutocompletar = false,
+  borradorKey,
 }: {
   vueloId: number
   vueloIds?: number[]
@@ -69,6 +70,7 @@ export function OperacionForm({
   datosCliente: Viajero
   operacionInicial?: OperacionInput
   puedeAutocompletar?: boolean
+  borradorKey: string
 }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
@@ -78,6 +80,7 @@ export function OperacionForm({
   const [tipoTrayecto, setTipoTrayecto] = useState<'UNICO' | 'COMPLETO'>(operacionInicial?.tipoTrayecto ?? 'UNICO')
   const [clase, setClase] = useState<'ECONOMICA' | 'PRIMERA'>(operacionInicial?.clase ?? claseInicial)
   const [fechaRegreso, setFechaRegreso] = useState(operacionInicial?.regresoId ? (returnRoute.initialOptions.find((item) => item.id === operacionInicial.regresoId)?.fechaSalida ?? '') : '')
+  const [returnFlightId, setReturnFlightId] = useState<number | null>(operacionInicial?.regresoId ?? null)
   const [vuelosRegreso, setVuelosRegreso] = useState<VueloRegreso[]>([])
   const [vueloRegreso, setVueloRegreso] = useState<VueloRegreso | null>(null)
   const [cargandoRegresos, setCargandoRegresos] = useState(false)
@@ -86,6 +89,35 @@ export function OperacionForm({
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [pendiente, setPendiente] = useState(false)
   const [alertaCritica, setAlertaCritica] = useState('')
+  const [borradorListo, setBorradorListo] = useState(false)
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(borradorKey)
+      if (raw && !operacionInicial) {
+        const draft = JSON.parse(raw) as { vueloId?: number; viajeros?: Viajero[]; tipoTrayecto?: 'UNICO' | 'COMPLETO'; clase?: 'ECONOMICA' | 'PRIMERA'; fechaRegreso?: string; regresoId?: number }
+        if (draft.vueloId === vueloId && Array.isArray(draft.viajeros) && draft.viajeros.length > 0 && draft.viajeros.length <= 5) {
+          setViajeros(draft.viajeros)
+          setTipoTrayecto(draft.tipoTrayecto === 'COMPLETO' ? 'COMPLETO' : 'UNICO')
+          if (draft.clase === 'ECONOMICA' || draft.clase === 'PRIMERA') setClase(draft.clase)
+          if (draft.fechaRegreso) setFechaRegreso(draft.fechaRegreso)
+          if (Number.isSafeInteger(draft.regresoId)) setReturnFlightId(draft.regresoId!)
+        }
+      }
+    } catch { sessionStorage.removeItem(borradorKey) }
+    setBorradorListo(true)
+  }, [borradorKey, vueloId, operacionInicial])
+
+  useEffect(() => {
+    if (!returnFlightId) return
+    const selected = vuelosRegreso.find((option) => option.id === returnFlightId)
+    if (selected) { setVueloRegreso(selected); setMostrarListaRegresos(false) }
+  }, [returnFlightId, vuelosRegreso])
+
+  useEffect(() => {
+    if (!borradorListo) return
+    sessionStorage.setItem(borradorKey, JSON.stringify({ vueloId, vueloIds, viajeros, tipoTrayecto, clase, fechaRegreso, regresoId: vueloRegreso?.id ?? returnFlightId }))
+  }, [borradorListo, borradorKey, vueloId, vueloIds, viajeros, tipoTrayecto, clase, fechaRegreso, vueloRegreso, returnFlightId])
 
   useEffect(() => {
     if (!fechaRegreso || tipoTrayecto !== 'COMPLETO') { setVuelosRegreso([]); setVueloRegreso(null); return }
@@ -146,6 +178,7 @@ export function OperacionForm({
         return
       }
       toast.success(result.message)
+      sessionStorage.removeItem(borradorKey)
       if (result.reservaId) router.push(`/reservar/confirmacion?reservaId=${result.reservaId}&codigo=${encodeURIComponent(result.message.match(/SGTA-RSV-[A-Z0-9]+/)?.[0] ?? '')}`)
       else router.push('/mis-reservas')
       router.refresh()
@@ -207,7 +240,7 @@ export function OperacionForm({
           {errorRegresos && <AlertaFormulario tipo="error">{errorRegresos}</AlertaFormulario>}
           {fechaRegreso && !cargandoRegresos && !errorRegresos && vuelosRegreso.length === 0 ? <div className="rounded-lg border border-dashed p-6 text-center"><p className="font-medium">No hay vuelos disponibles para esta fecha.</p><p className="mt-1 text-sm text-muted-foreground">Prueba otra fecha para ver más opciones de regreso.</p></div> : null}
           {vuelosRegreso.length > 0 && <div className="max-h-[30rem] space-y-3 overflow-y-auto overscroll-contain pr-2" aria-label="Vuelos de regreso disponibles">
-            {vuelosRegreso.map((option) => <article key={option.id} className="rounded-lg border p-4 transition-colors hover:border-primary/50"><div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">{option.codigo} · {option.origen} → {option.destino}</span><span className="rounded-full border px-2.5 py-1 text-xs">{clase === 'PRIMERA' ? 'Primera clase' : 'Económica'}</span></div><div className="my-4">{tarjetaVuelo({ ...option, precio: Number(option.precio), clase })}</div><div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><span className="text-lg font-bold">COP {Number(option.precio).toLocaleString('es-CO')}</span><Button type="button" size="sm" onClick={() => { setVueloRegreso(option); setMostrarListaRegresos(false); setErrorRegresos('') }}>Seleccionar regreso</Button></div></article>)}
+            {vuelosRegreso.map((option) => <article key={option.id} className="rounded-lg border p-4 transition-colors hover:border-primary/50"><div className="flex flex-wrap items-center justify-between gap-2"><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">{option.codigo} · {option.origen} → {option.destino}</span><span className="rounded-full border px-2.5 py-1 text-xs">{clase === 'PRIMERA' ? 'Primera clase' : 'Económica'}</span></div><div className="my-4">{tarjetaVuelo({ ...option, precio: Number(option.precio), clase })}</div><div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><span className="text-lg font-bold">COP {Number(option.precio).toLocaleString('es-CO')}</span><Button type="button" size="sm" onClick={() => { setVueloRegreso(option); setReturnFlightId(option.id); setMostrarListaRegresos(false); setErrorRegresos('') }}>Seleccionar regreso</Button></div></article>)}
           </div>}
         </>}
       </section>}

@@ -219,18 +219,16 @@ export async function cambiarContrasena(formData: FormData): Promise<ResultadoCa
     console.error('La contraseña se cambió, pero no se pudo registrar la actividad', error)
   }
 
-  if (sesion.rol !== 'root') {
-    try {
-      await auth.api.signOut({ headers: await headers() })
-    } catch (error) {
-      // The client still performs logout and a hard navigation if this cookie cleanup fails.
-      console.error('No se pudo limpiar la cookie tras cambiar la contraseña', error)
-    }
+  try {
+    await auth.api.signOut({ headers: await headers() })
+  } catch (error) {
+    // The client still performs a hard navigation if server-side cookie cleanup fails.
+    console.error('No se pudo limpiar la cookie tras cambiar la contraseña', error)
   }
 
   return {
     success: true,
     message: 'Contraseña actualizada',
-    ...(sesion.rol === 'root' && eraCambioObligatorio ? { redirectTo: '/root?contrasena=ok' } : {}),
+    redirectTo: '/iniciar-sesion?updated=true',
   }
 }

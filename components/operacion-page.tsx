@@ -10,6 +10,8 @@ import { obtenerUsuarioActual } from '@/lib/session'
 import { obtenerIntencionReserva, obtenerReservaPendiente } from '@/lib/visitor-session'
 import { ANTICIPACION_MINIMA_COMPRA_MS, convertirHoraLocalAInstante, cumpleAnticipacionMinima } from '@/lib/vuelos'
 import { alias } from 'drizzle-orm/pg-core'
+import { calcularPrecioPromocional } from '@/lib/promociones'
+import { claveBorradorReserva } from '@/lib/reservas/borrador-cliente'
 
 type GeneroViajero = 'FEMENINO' | 'MASCULINO' | 'OTRO'
 
@@ -92,9 +94,9 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
   ])
 
   const profile = perfilCliente[0]
-  const genero = profile?.genero && ['FEMENINO', 'MASCULINO', 'OTRO'].includes(profile.genero)
-    ? profile.genero as GeneroViajero
-    : 'OTRO'
+  const genero: GeneroViajero = profile?.genero === 'Femenino' ? 'FEMENINO'
+    : profile?.genero === 'Masculino' ? 'MASCULINO'
+      : 'OTRO'
   const datosCliente = {
     documento: profile?.documento ?? '',
     nombres: profile?.nombres ?? '',
@@ -124,7 +126,7 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
         gt(promocion.cuposDisponibles, 0),
       )).limit(1)
     if (!promoRow) redirect('/vuelos')
-    price = Number(promoRow.promo.valorPromocional)
+    price = calcularPrecioPromocional(claseInicial === 'PRIMERA' ? baseFirst : baseEconomy, Number(promoRow.promo.valorPromocional), promoRow.title)
   }
 
   return (
@@ -137,6 +139,7 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
           <p className="text-sm text-muted-foreground">Tarifa base económica del itinerario: COP {price.toLocaleString('es-CO')}{promoId ? ' · promoción aplicada' : ''}</p>
         </div>
         <OperacionForm
+          key={claveBorradorReserva(user?.id)}
           vueloId={id}
           promoId={promoId}
           claseInicial={claseInicial}
@@ -145,6 +148,7 @@ export async function OperacionPage({ vueloId, error }: { vueloId: string; error
           returnRoute={{ originId: finalDestinationId, destinationId: row.originId, minimumDate: minimumReturnDate, maximumDate: (() => { const date = new Date(`${row.flight.fechaSalida}T00:00:00Z`); date.setUTCFullYear(date.getUTCFullYear() + 1); return date.toISOString().slice(0, 10) })(), vueloIdIda: selectedFlightIds.at(-1) ?? id, initialOptions: returnOptions.map((option) => ({ id: option.id, codigo: option.code, fechaSalida: option.departure, horaSalida: option.time })) }}
           outboundFlight={{ codigo: selectedFlightIds.length > 1 ? `${row.flight.codigoVuelo} + ${selectedFlightIds.length - 1} tramo${selectedFlightIds.length > 2 ? 's' : ''}` : row.flight.codigoVuelo, origen: row.origin, destino: finalDestination, fechaSalida: row.flight.fechaSalida, horaSalida: row.flight.horaSalida, fechaLlegada: finalArrivalDate, horaLlegada: finalArrivalTime, duracion: itineraryDuration, escalas: selectedFlightIds.length - 1, precio: price, precioEconomica: promoId && claseInicial === 'ECONOMICA' ? price : baseEconomy, precioPrimera: promoId && claseInicial === 'PRIMERA' ? price : baseFirst, clase: claseInicial, zonaOrigen: row.zone, zonaDestino: finalZone }}
           datosCliente={datosCliente}
+          borradorKey={claveBorradorReserva(user?.id)}
           operacionInicial={pendingReservation?.vueloId === id ? pendingReservation : undefined}
           puedeAutocompletar={Boolean(user)}
         />

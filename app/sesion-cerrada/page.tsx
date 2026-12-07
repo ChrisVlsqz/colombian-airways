@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { CheckCircle2, Clock } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { cn } from '@/lib/utils'
+import { LimpiarBorradoresAlSalir } from '@/components/limpiar-borradores-al-salir'
 
 export const metadata: Metadata = { title: 'Sesión cerrada' }
 
@@ -15,6 +16,8 @@ export default async function SesionCerradaPage({
   const inactividad = motivo === 'inactividad'
   const Icono = inactividad ? Clock : CheckCircle2
   return (
+    <>
+    <LimpiarBorradoresAlSalir />
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center">
       <span className="flex size-14 items-center justify-center rounded-full bg-accent text-primary">
         <Icono className="size-7" aria-hidden="true" />
@@ -36,5 +39,6 @@ export default async function SesionCerradaPage({
         </Link>
       </div>
     </main>
+    </>
   )
 }

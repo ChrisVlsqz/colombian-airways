@@ -7,6 +7,7 @@ import { db } from '@/lib/db'
 import { ciudad, itinerario, itinerarioSegmento, noticia, parametroSistema, pasajero, promocion, reservaCompra, rutaAerea, tiquete, vuelo } from '@/lib/db/schema'
 import { ANTICIPACION_MINIMA_COMPRA_MS, convertirHoraLocalAInstante, cumpleAnticipacionMinima } from '@/lib/vuelos'
 import { grupoTieneMenoresSinAdulto, operacionSchema, type OperacionInput, type ViajeroInput } from '@/lib/reservas/reglas'
+import { calcularPrecioPromocional } from '@/lib/promociones'
 
 export { operacionSchema, viajeroSchema } from '@/lib/reservas/reglas'
 
@@ -164,7 +165,11 @@ export async function validarYObtenerTarifa(tx: Parameters<Parameters<typeof db.
       .where(and(eq(promocion.idPromocion, promoId), eq(promocion.idVuelo, flight.vuelo.idVuelo), eq(promocion.activa, true), eq(noticia.activa, true), gt(promocion.fechaExpiracion, new Date()), gt(promocion.cuposDisponibles, 0))).for('update').limit(1)
     const promoClass = clase === 'PRIMERA' ? 'PRIMERA_CLASE' : 'CLASE_ECONOMICA'
     if (!row || !row.title.startsWith(`Promoción [CLASE=${promoClass}]`)) throw new Error('La promoción venció o ya no tiene cupos. Vuelve a buscar una tarifa vigente.')
-    return { valor: Number(row.promo.valorPromocional), promocionId: row.promo.idPromocion }
+    const tarifaBase = clase === 'PRIMERA' ? Number(flight.vuelo.costoPrimera) : Number(flight.vuelo.costoEconomica)
+    const valorPromocional = Number(row.promo.valorPromocional)
+    const tarifaPromocional = calcularPrecioPromocional(tarifaBase, valorPromocional, row.title)
+    if (valorPromocional <= 0 || tarifaPromocional <= 0 || tarifaPromocional >= tarifaBase) throw new Error('La promoción ya no es válida para la tarifa actual.')
+    return { valor: tarifaPromocional, promocionId: row.promo.idPromocion }
   }
   return { valor: Number(clase === 'PRIMERA' ? flight.vuelo.costoPrimera : flight.vuelo.costoEconomica), promocionId: null }
 }

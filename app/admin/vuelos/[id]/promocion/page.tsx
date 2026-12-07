@@ -11,6 +11,7 @@ import { convertirHoraLocalAInstante, convertirInstanteAHoraLocal } from '@/lib/
 import Link from 'next/link'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { cn } from '@/lib/utils'
+import { calcularPrecioPromocional, usaDescuentoPromocional } from '@/lib/promociones'
 
 export const metadata = { title: 'Gestionar promoción del vuelo' }
 
@@ -52,7 +53,9 @@ export default async function GestionarPromocionPage({ params }: { params: Promi
       </div>
       <dl className="grid gap-3 sm:grid-cols-2">
         <div><dt className="text-sm text-muted-foreground">Clase</dt><dd className="font-medium">{promoNews?.title.includes('CLASE=PRIMERA_CLASE') ? 'Primera clase' : 'Clase económica'}</dd></div>
-        <div><dt className="text-sm text-muted-foreground">Tarifa promocional</dt><dd className="font-medium">COP {Number(activePromo.promo.valorPromocional).toLocaleString('es-CO')}</dd></div>
+        <div><dt className="text-sm text-muted-foreground">{usaDescuentoPromocional(promoNews?.title ?? '') ? 'Descuento por tiquete' : 'Tarifa promocional anterior'}</dt><dd className="font-medium">COP {Number(activePromo.promo.valorPromocional).toLocaleString('es-CO')}</dd></div>
+        <div><dt className="text-sm text-muted-foreground">Precio final actual</dt><dd className="font-medium">COP {calcularPrecioPromocional(Number(promoNews?.title.includes('CLASE=PRIMERA_CLASE') ? row.flight.costoPrimera : row.flight.costoEconomica), Number(activePromo.promo.valorPromocional), promoNews?.title ?? '').toLocaleString('es-CO')}</dd></div>
+        <div><dt className="text-sm text-muted-foreground">Salida</dt><dd className="font-medium">{row.flight.fechaSalida} · {row.flight.horaSalida.slice(0,5)}</dd></div>
         <div><dt className="text-sm text-muted-foreground">Cupos restantes de promoción</dt><dd className="font-medium">{activePromo.promo.cuposDisponibles} de {activePromo.promo.cuposCubiertos}</dd></div>
         <div><dt className="text-sm text-muted-foreground">Vigente hasta</dt><dd className="font-medium">{new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' }).format(activePromo.promo.fechaExpiracion)} (hora de Bogotá)</dd></div>
       </dl>
@@ -64,7 +67,7 @@ export default async function GestionarPromocionPage({ params }: { params: Promi
       <p className="text-sm text-muted-foreground">Solo se permite una promoción activa por vuelo. Las tarifas se aplicarán a los cupos libres seleccionados.</p>
       {clases.every((clase) => clase.disponibles === 0)
         ? <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">No hay cupos libres para publicar una promoción en este vuelo.</p>
-        : <PromocionForm idVuelo={id} preciosBase={{ CLASE_ECONOMICA: String(row.flight.costoEconomica), PRIMERA_CLASE: String(row.flight.costoPrimera) }} clases={clases.filter((clase) => clase.disponibles > 0)} maxVigencia={maxVigencia} />}
+        : <PromocionForm idVuelo={id} preciosBase={{ CLASE_ECONOMICA: String(row.flight.costoEconomica), PRIMERA_CLASE: String(row.flight.costoPrimera) }} clases={clases.filter((clase) => clase.disponibles > 0)} maxVigencia={maxVigencia} fechaSalida={row.flight.fechaSalida} horaSalida={row.flight.horaSalida} />}
     </Panel> : <Panel><p className="text-sm text-muted-foreground">Solo se pueden publicar promociones para vuelos programados cuya salida aún no haya ocurrido.</p></Panel>}
   </PageShell>
 }

@@ -21,6 +21,7 @@ import { reservaVencida } from '@/lib/reservas/reglas'
 import { obtenerParametroNumerico, registrarActividad } from '@/lib/actividad'
 import { obtenerOcupacionVuelos } from '@/lib/reservas/disponibilidad'
 import { liberarReservasVencidas } from '@/lib/reservas/planificador'
+import { calcularPrecioPromocional } from '@/lib/promociones'
 import { asignarSillas, crearReservaPersistida, liberarCuposPromocion, operacionSchema, obtenerVuelosBloqueados, registrarPasajeros, reducirCuposPromocion, validarConteosYDuplicados, validarTrayecto, validarYObtenerTarifa } from '@/lib/reservas/operaciones'
 
 const idSchema = z.coerce.number().int().positive()
@@ -739,7 +740,8 @@ export async function obtenerRecomendaciones() {
     const occupied = occupancy.get(flight.idVuelo) ?? { PRIMERA: 0, ECONOMICA: 0 }
     const promotions = promos.filter(({ promo }) => promo.idVuelo === flight.idVuelo).flatMap(({ promo, title }) => {
       const match = /^Promoción \[CLASE=(PRIMERA_CLASE|CLASE_ECONOMICA)\]/.exec(title)
-      return match ? [{ id: promo.idPromocion, className: match[1], title, price: Number(promo.valorPromocional), seats: promo.cuposDisponibles }] : []
+      const base = match?.[1] === 'PRIMERA_CLASE' ? Number(flight.costoPrimera) : Number(flight.costoEconomica)
+      return match ? [{ id: promo.idPromocion, className: match[1], title, price: calcularPrecioPromocional(base, Number(promo.valorPromocional), title), seats: promo.cuposDisponibles }] : []
     })
     return {
       id: flight.idVuelo, code: flight.codigoVuelo, origin, destination: cityTo, destinationImage,
