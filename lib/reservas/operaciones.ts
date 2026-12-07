@@ -54,13 +54,23 @@ export async function validarTrayecto(tx: Parameters<Parameters<typeof db.transa
     if (wait < minConnection || wait > maxConnection) throw new Error(`La conexión debe durar entre ${minConnection} y ${maxConnection} minutos.`)
   }
   if (data.tipoTrayecto === 'COMPLETO') {
-    const regreso = flights.find((row) => row.vuelo.idVuelo === data.regresoId)
+    const regresoIds = data.regresoSegmentoIds ?? [data.regresoId!]
+    const orderedReturn = regresoIds.map((id) => flights.find((row) => row.vuelo.idVuelo === id)).filter((row): row is VueloOperacion => Boolean(row))
     const end = orderedOutbound.at(-1)!
-    if (!regreso || regreso.vuelo.idCiudadOrigen !== end.vuelo.idCiudadDestino || regreso.vuelo.idCiudadDestino !== ida.vuelo.idCiudadOrigen) {
+    if (orderedReturn.length !== regresoIds.length || orderedReturn[0].vuelo.idCiudadOrigen !== end.vuelo.idCiudadDestino || orderedReturn.at(-1)!.vuelo.idCiudadDestino !== ida.vuelo.idCiudadOrigen) {
       throw new Error('El vuelo de regreso debe realizar la ruta inversa.')
     }
+    for (let index = 1; index < orderedReturn.length; index++) {
+      const previous = orderedReturn[index - 1]
+      const next = orderedReturn[index]
+      if (previous.vuelo.idCiudadDestino !== next.vuelo.idCiudadOrigen) throw new Error('Los vuelos de regreso no conectan en la misma ciudad.')
+      const legArrival = convertirHoraLocalAInstante(`${previous.vuelo.fechaLlegada}T${previous.vuelo.horaLlegada.slice(0, 5)}`, previous.zonaDestino)
+      const legDeparture = convertirHoraLocalAInstante(`${next.vuelo.fechaSalida}T${next.vuelo.horaSalida.slice(0, 5)}`, next.zonaOrigen)
+      const wait = (legDeparture.getTime() - legArrival.getTime()) / 60_000
+      if (wait < minConnection || wait > maxConnection) throw new Error(`La conexión debe durar entre ${minConnection} y ${maxConnection} minutos.`)
+    }
     const arrival = convertirHoraLocalAInstante(`${end.vuelo.fechaLlegada}T${end.vuelo.horaLlegada.slice(0, 5)}`, end.zonaDestino)
-    const returnDeparture = convertirHoraLocalAInstante(`${regreso.vuelo.fechaSalida}T${regreso.vuelo.horaSalida.slice(0, 5)}`, regreso.zonaOrigen)
+    const returnDeparture = convertirHoraLocalAInstante(`${orderedReturn[0].vuelo.fechaSalida}T${orderedReturn[0].vuelo.horaSalida.slice(0, 5)}`, orderedReturn[0].zonaOrigen)
     const minimumReturnDeparture = new Date(arrival.getTime() + 12 * 60 * 60_000)
     if (returnDeparture < minimumReturnDeparture) throw new Error('El vuelo de regreso debe salir al menos 12 horas después de la llegada al destino.')
   }
@@ -207,9 +217,10 @@ export async function liberarCuposPromocion(tx: Parameters<Parameters<typeof db.
 export async function crearReservaPersistida(userId: string, data: OperacionInput) {
   return db.transaction(async (tx) => {
     const idaIds = data.segmentoIds ?? [data.vueloId]
+    const regresoIds = data.tipoTrayecto === 'COMPLETO' ? (data.regresoSegmentoIds ?? [data.regresoId!]) : []
     const legs = [
       ...idaIds.map((id, index) => ({ id, tramo: 'IDA' as const, secuencia: index + 1 })),
-      ...(data.tipoTrayecto === 'COMPLETO' ? [{ id: data.regresoId!, tramo: 'REGRESO' as const, secuencia: 1 }] : []),
+      ...regresoIds.map((id, index) => ({ id, tramo: 'REGRESO' as const, secuencia: index + 1 })),
     ]
     const flightRows = await obtenerVuelosBloqueados(tx, legs.map((leg) => leg.id))
     await validarTrayecto(tx, data, flightRows)

@@ -715,17 +715,19 @@ export async function completarCheckinCliente(codigoReserva: string, ticketIds: 
 export async function obtenerRecomendaciones() {
   const user = await cliente()
   const routes = new Map<string, { origin: number; destination: number; count: number }>()
-  const searched = await db.select({ origin: busquedaRegistrada.idCiudadOrigen, destination: busquedaRegistrada.idCiudadDestino }).from(busquedaRegistrada).where(eq(busquedaRegistrada.userId, user.id)).orderBy(desc(busquedaRegistrada.createdAt)).limit(100)
+  const destination = alias(ciudad, 'recomendados_destino')
+  const [searched, purchased, flights] = await Promise.all([
+    db.select({ origin: busquedaRegistrada.idCiudadOrigen, destination: busquedaRegistrada.idCiudadDestino }).from(busquedaRegistrada).where(eq(busquedaRegistrada.userId, user.id)).orderBy(desc(busquedaRegistrada.createdAt)).limit(100),
+    db.select({ origin: vuelo.idCiudadOrigen, destination: vuelo.idCiudadDestino }).from(tiquete).innerJoin(reservaCompra, eq(reservaCompra.idReservaCompra, tiquete.reservaCompraId)).innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId)).where(and(eq(reservaCompra.clienteId, user.id), eq(reservaCompra.tipo, 'COMPRA'))).orderBy(desc(tiquete.createdAt)).limit(100),
+    db.select({ flight: vuelo, origin: ciudad.nombre, destination: destination.nombre, destinationImage: destination.imagenUrl, originZone: ciudad.zonaHoraria, destinationZone: destination.zonaHoraria }).from(vuelo)
+      .innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
+      .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
+      .where(and(eq(vuelo.estado, 'PROGRAMADO'), gte(vuelo.fechaSalida, fechaHoyEnBogota()))).orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(100),
+  ])
   for (const row of searched) if (row.origin && row.destination) { const key = `${row.origin}:${row.destination}`; const route = routes.get(key) ?? { origin: row.origin, destination: row.destination, count: 0 }; route.count += 1; routes.set(key, route) }
-  const purchased = await db.select({ origin: vuelo.idCiudadOrigen, destination: vuelo.idCiudadDestino }).from(tiquete).innerJoin(reservaCompra, eq(reservaCompra.idReservaCompra, tiquete.reservaCompraId)).innerJoin(vuelo, eq(vuelo.idVuelo, tiquete.vueloId)).where(and(eq(reservaCompra.clienteId, user.id), eq(reservaCompra.tipo, 'COMPRA'))).orderBy(desc(tiquete.createdAt)).limit(100)
   for (const row of purchased) { const key = `${row.origin}:${row.destination}`; const route = routes.get(key) ?? { origin: row.origin, destination: row.destination, count: 0 }; route.count += 2; routes.set(key, route) }
   const popular = [...routes.values()].sort((a, b) => b.count - a.count)
   const filters = popular.slice(0, 4).map((row) => ({ origin: row.origin, destination: row.destination }))
-  const destination = alias(ciudad, 'recomendados_destino')
-  const flights = await db.select({ flight: vuelo, origin: ciudad.nombre, destination: destination.nombre, destinationImage: destination.imagenUrl, originZone: ciudad.zonaHoraria, destinationZone: destination.zonaHoraria }).from(vuelo)
-    .innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
-    .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
-    .where(and(eq(vuelo.estado, 'PROGRAMADO'), gte(vuelo.fechaSalida, fechaHoyEnBogota()))).orderBy(asc(vuelo.fechaSalida), asc(vuelo.horaSalida)).limit(100)
   const future = flights.filter((row) => cumpleAnticipacionMinima(horarioVuelo({ vuelo: row.flight, zonaOrigen: row.originZone })))
   const occupancy = await obtenerOcupacionVuelos(future.map(({ flight }) => flight.idVuelo))
   const available = future.filter(({ flight }) => { const booked = occupancy.get(flight.idVuelo) ?? { PRIMERA: 0, ECONOMICA: 0 }; return flight.capacidadPrimera > booked.PRIMERA || flight.capacidadEconomica > booked.ECONOMICA })

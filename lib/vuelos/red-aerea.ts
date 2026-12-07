@@ -46,16 +46,23 @@ export function generarRutasPermitidas(ciudades: CiudadRed[]): RutaPermitida[] {
   return rutas
 }
 
-export function hubsParaEscala(origen: CiudadRed, destino: CiudadRed, bogota?: CiudadRed, medellin?: CiudadRed): CiudadRed[] {
-  if (destino.pais !== 'Colombia') {
-    if (!bogota) return []
-    if (origen.categoria === 'SECUNDARIA') return [bogota]
-    return [bogota, ...(medellin ? [medellin] : [])].filter((hub) => esRutaDirectaPermitida(origen, hub, 'NACIONAL'))
+export function hubsParaEscala(origen: CiudadRed, destino: CiudadRed, bogota?: CiudadRed, medellin?: CiudadRed, ciudades: CiudadRed[] = []): CiudadRed[] {
+  const hubsNacionales = [...(ciudades.length ? ciudades : [bogota, medellin])].filter((hub): hub is CiudadRed => hub !== undefined
+    && hub.pais === 'Colombia'
+    && hub.id !== origen.id && hub.id !== destino.id)
+
+  if (origen.pais === 'Colombia' && destino.pais !== 'Colombia') {
+    // El segundo tramo es internacional; el primero debe ser una ruta nacional.
+    return hubsNacionales.filter((hub) => esRutaDirectaPermitida(origen, hub, 'NACIONAL')
+      && esRutaDirectaPermitida(hub, destino, 'INTERNACIONAL'))
+  }
+  if (origen.pais !== 'Colombia' && destino.pais === 'Colombia') {
+    // El primer tramo es internacional y el segundo debe ser una ruta nacional.
+    return hubsNacionales.filter((hub) => esRutaDirectaPermitida(origen, hub, 'INTERNACIONAL')
+      && esRutaDirectaPermitida(hub, destino, 'NACIONAL'))
   }
   if (origen.pais !== 'Colombia' || destino.pais !== 'Colombia') return []
-  return [bogota, medellin].filter((hub): hub is CiudadRed => hub !== undefined
-    && hub.id !== origen.id && hub.id !== destino.id
-    && esRutaDirectaPermitida(origen, hub, 'NACIONAL')
+  return hubsNacionales.filter((hub) => esRutaDirectaPermitida(origen, hub, 'NACIONAL')
     && esRutaDirectaPermitida(hub, destino, 'NACIONAL'))
 }
 
