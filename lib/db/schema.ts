@@ -319,7 +319,7 @@ export const busquedaRegistrada = pgTable('busqueda_registrada', {
   costoMaximo: numeric('costo_maximo'),
   tipoVuelo: text('tipo_vuelo'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-})
+}, (table) => [index('busqueda_registrada_user_created_idx').on(table.userId, table.createdAt)])
 
 export const pasajero = pgTable('pasajero', {
   idPasajero: serial('id').primaryKey(),
@@ -349,7 +349,10 @@ export const reservaCompra = pgTable('reserva_compra', {
   pagoId: integer('pago_id').references(() => pago.idPago, { onDelete: 'set null' }),
   reemplazaReservaId: integer('reemplaza_reserva_id').references((): AnyPgColumn => reservaCompra.idReservaCompra, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
-}, (table) => [index('reserva_compra_pago_id_idx').on(table.pagoId)])
+}, (table) => [
+  index('reserva_compra_pago_id_idx').on(table.pagoId),
+  index('reserva_compra_cliente_tipo_idx').on(table.clienteId, table.tipo),
+])
 
 export const tiquete = pgTable('tiquete', {
   idTiquete: serial('id').primaryKey(),
@@ -371,6 +374,7 @@ export const tiquete = pgTable('tiquete', {
 }, (table) => [
   uniqueIndex('tiquete_vuelo_pasajero_activo_idx').on(table.vueloId, table.pasajeroId).where(sql`${table.estado} = 'ACTIVO'`),
   uniqueIndex('tiquete_vuelo_silla_activo_idx').on(table.vueloId, table.numeroSilla).where(sql`${table.estado} = 'ACTIVO'`),
+  index('tiquete_reserva_created_idx').on(table.reservaCompraId, table.createdAt),
 ])
 
 export const notificacionCorreo = pgTable('notificacion_correo', {

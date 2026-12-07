@@ -64,7 +64,8 @@ export type ResultadoBusqueda = { success: boolean; message?: string; vuelos?: V
 
 async function buscarItinerarios(d: FiltrosBusqueda): Promise<ItinerarioEncontrado[]> {
   if (!d.origenId || !d.destinoId || d.origenId === d.destinoId) return []
-  const cities = await db.select().from(ciudad)
+  const cities = await db.select({ idCiudad: ciudad.idCiudad, nombre: ciudad.nombre, pais: ciudad.pais, categoriaConectividad: ciudad.categoriaConectividad, esDestinoInternacional: ciudad.esDestinoInternacional })
+    .from(ciudad)
   const cityById = new Map(cities.map((city) => [city.idCiudad, city]))
   const origin = cityById.get(d.origenId)
   const destination = cityById.get(d.destinoId)
@@ -149,9 +150,11 @@ type FiltrosBusqueda = z.infer<typeof esquemaBusqueda>
 
 async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise<ResultadoBusqueda> {
   try {
-    await liberarReservasVencidas()
-    await archivarVuelosRealizados()
-    const usuario = await obtenerUsuarioActual()
+    if (registrar) {
+      await liberarReservasVencidas()
+      await archivarVuelosRealizados()
+    }
+    const usuario = registrar ? await obtenerUsuarioActual() : null
     const condiciones = [eq(vuelo.estado, 'PROGRAMADO')]
     if (d.codigo) condiciones.push(ilike(vuelo.codigoVuelo, `%${d.codigo}%`))
     if (d.origenId) condiciones.push(eq(vuelo.idCiudadOrigen, d.origenId))
@@ -168,6 +171,8 @@ async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise
     const destinoAlias = alias(ciudad, 'resultado_ciudad_destino')
     const salidaInstante = sql<Date>`(${vuelo.fechaSalida} + ${vuelo.horaSalida}) AT TIME ZONE ${ciudad.zonaHoraria}`
     condiciones.push(gt(salidaInstante, new Date(Date.now() + ANTICIPACION_MINIMA_COMPRA_MS)))
+    // La consulta de conexiones no depende de los vuelos directos; ejecútalas en paralelo.
+    const itinerariosPromise = buscarItinerarios(d)
     const rows = await db.select({ vuelo, origen: ciudad.nombre, destino: destinoAlias.nombre, imagenDestino: destinoAlias.imagenUrl, zonaOrigen: ciudad.zonaHoraria, zonaDestino: destinoAlias.zonaHoraria })
       .from(vuelo).innerJoin(rutaAerea, and(eq(rutaAerea.idRuta, vuelo.rutaId), eq(rutaAerea.activa, true)))
       .innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen))
@@ -210,7 +215,7 @@ async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise
         return match ? [{ id: p.promo.idPromocion, clase: match[1] as 'PRIMERA_CLASE' | 'CLASE_ECONOMICA', tarifa: p.promo.valorPromocional, cupos: p.promo.cuposDisponibles, expiracion: p.promo.fechaExpiracion.toISOString() }] : []
       }),
     }))
-    const itinerarios = await buscarItinerarios(d)
+    const itinerarios = await itinerariosPromise
     const cantidad = resultado.length + itinerarios.length
     return { success: true, vuelos: resultado, itinerarios, message: cantidad ? `${resultado.length} vuelo(s) directo(s) y ${itinerarios.length} itinerario(s) con escala.` : 'No encontramos vuelos ni conexiones con esos criterios. Prueba ampliar la búsqueda.' }
   } catch (error) {
@@ -219,15 +224,17 @@ async function ejecutarBusqueda(d: FiltrosBusqueda, registrar: boolean): Promise
   }
 }
 
-export async function buscarVuelosMulticriterio(formData: FormData): Promise<ResultadoBusqueda> {
+export async function buscarVuelosMulticriterio(formData: FormData, registrar = true): Promise<ResultadoBusqueda> {
   const parsed = normalizarBusqueda(formData)
   if (!parsed.success) return { success: false, message: parsed.error.issues[0]?.message ?? 'Revisa los filtros de búsqueda.' }
-  return ejecutarBusqueda(parsed.data, true)
+  return ejecutarBusqueda(parsed.data, registrar)
 }
 
 /** HU-36: muestra el inventario inicial sin registrar una búsqueda vacía. */
 export async function vuelosInicialesDisponibles(): Promise<ResultadoBusqueda> {
-  return ejecutarBusqueda({}, false)
+  // La vista inicial solo muestra una muestra de hoy; limitarla por fecha
+  // permite aprovechar vuelo_estado_fecha_idx y evita recorrer todo el calendario.
+  return ejecutarBusqueda({ fecha: fechaHoyEnBogota() }, false)
 }
 
 /** Consulta vuelos e itinerarios de regreso sin registrar una búsqueda pública. */
