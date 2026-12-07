@@ -88,7 +88,9 @@ test('aplica conectividad directa nacional e internacional', () => {
   assert.equal(esRutaDirectaPermitida(city('Bogotá'), city('Miami')), true)
   assert.equal(esRutaDirectaPermitida(city('Medellín'), city('Miami')), true)
   assert.deepEqual(hubsParaEscala(city('Yopal'), city('Sincelejo'), city('Bogotá'), city('Medellín')).map((hub) => hub.nombre), ['Bogotá', 'Medellín'])
-  assert.deepEqual(hubsParaEscala(city('Cali'), city('Miami'), city('Bogotá'), city('Medellín')).map((hub) => hub.nombre), ['Bogotá', 'Medellín'])
+  assert.deepEqual(hubsParaEscala(city('Yopal'), city('Miami'), city('Bogotá'), city('Medellín'), ciudadesRed).map((hub) => hub.nombre), ['Bogotá', 'Medellín', 'Cali', 'Pereira', 'Cartagena'])
+  assert.deepEqual(hubsParaEscala(city('Miami'), city('Yopal'), city('Bogotá'), city('Medellín'), ciudadesRed).map((hub) => hub.nombre), ['Bogotá', 'Medellín', 'Cali', 'Pereira', 'Cartagena'])
+  assert.deepEqual(hubsParaEscala(city('Cali'), city('Miami'), city('Bogotá'), city('Medellín'), ciudadesRed).map((hub) => hub.nombre), ['Bogotá', 'Medellín', 'Pereira', 'Cartagena'])
 })
 
 test('registra las frecuencias mínimas por ruta y sentido', () => {
@@ -126,6 +128,21 @@ test('arma Yopal → Bogotá → Sincelejo con escala de 60 a 360 minutos', () =
   assert.equal(valid.length, 1)
   assert.equal(valid[0].esperaMinutos, 60)
   assert.equal(construirItinerariosEscala(10, 11, [1], flights, 61, 360).length, 0)
+})
+
+test('arma itinerarios internacionales con un tramo nacional y otro internacional', () => {
+  const city = (name: string) => ciudadesRed.find((item) => item.nombre === name)!
+  const at = (hour: number) => new Date(Date.UTC(2026, 11, 5, hour))
+  const outward = [
+    { vueloId: 10, origenId: city('Yopal').id, destinoId: city('Bogotá').id, salida: at(5), llegada: at(6) },
+    { vueloId: 11, origenId: city('Bogotá').id, destinoId: city('Miami').id, salida: at(8), llegada: at(13) },
+  ]
+  const returning = [
+    { vueloId: 12, origenId: city('Miami').id, destinoId: city('Bogotá').id, salida: at(5), llegada: at(10) },
+    { vueloId: 13, origenId: city('Bogotá').id, destinoId: city('Yopal').id, salida: at(12), llegada: at(13) },
+  ]
+  assert.equal(construirItinerariosEscala(city('Yopal').id, city('Miami').id, [city('Bogotá').id], outward).length, 1)
+  assert.equal(construirItinerariosEscala(city('Miami').id, city('Yopal').id, [city('Bogotá').id], returning).length, 1)
 })
 
 test('rechaza documento igual al teléfono', () => {

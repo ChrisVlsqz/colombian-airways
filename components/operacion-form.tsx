@@ -25,7 +25,7 @@ type Viajero = {
 }
 
 type Resultado = { success: boolean; message: string; reservaId?: number; requiereAutenticacion?: boolean }
-type VueloRegreso = { id: number; codigo: string; origen: string; destino: string; fechaSalida: string; horaSalida: string; fechaLlegada: string; horaLlegada: string; duracion: number; escalas: number; precio: string; clase: 'ECONOMICA' | 'PRIMERA'; zonaOrigen?: string; zonaDestino?: string }
+type VueloRegreso = { id: number; vueloIds: number[]; codigo: string; origen: string; destino: string; fechaSalida: string; horaSalida: string; fechaLlegada: string; horaLlegada: string; duracion: number; escalas: number; precio: string; clase: 'ECONOMICA' | 'PRIMERA'; zonaOrigen?: string; zonaDestino?: string }
 type VueloResumen = { codigo: string; origen: string; destino: string; fechaSalida: string; horaSalida: string; fechaLlegada: string; horaLlegada: string; duracion: number; escalas: number; precio: number; precioEconomica?: number; precioPrimera?: number; clase: 'ECONOMICA' | 'PRIMERA'; zonaOrigen?: string; zonaDestino?: string }
 
 function duracionLegible(minutos: number) { return `${Math.floor(minutos / 60)} h ${minutos % 60} min` }
@@ -64,7 +64,7 @@ export function OperacionForm({
   promoId?: number
   claseInicial: 'ECONOMICA' | 'PRIMERA'
   vuelo: string
-  returnRoute: { originId: number; destinationId: number; minimumDate: string; maximumDate: string; vueloIdIda: number; initialOptions: { id: number; codigo: string; fechaSalida: string; horaSalida: string }[] }
+  returnRoute: { originId: number; destinationId: number; minimumDate: string; maximumDate: string; vueloIdIda: number; vueloIdsIda: number[]; initialOptions: { id: number; codigo: string; fechaSalida: string; horaSalida: string }[] }
   outboundFlight: VueloResumen
   datosCliente: Viajero
   operacionInicial?: OperacionInput
@@ -91,13 +91,13 @@ export function OperacionForm({
     if (!fechaRegreso || tipoTrayecto !== 'COMPLETO') { setVuelosRegreso([]); setVueloRegreso(null); return }
     let cancelado = false
     setCargandoRegresos(true); setErrorRegresos('')
-    void buscarVuelosDeRegresoConLimites({ origenId: returnRoute.originId, destinoId: returnRoute.destinationId, fecha: fechaRegreso, vueloIdIda: returnRoute.vueloIdIda, clase }).then((result) => {
+    void buscarVuelosDeRegresoConLimites({ origenId: returnRoute.originId, destinoId: returnRoute.destinationId, fecha: fechaRegreso, vueloIdIda: returnRoute.vueloIdIda, vueloIdsIda: returnRoute.vueloIdsIda, clase }).then((result) => {
       if (cancelado) return
       if (!result.success) { setVuelosRegreso([]); setErrorRegresos(result.message ?? 'No fue posible cargar los vuelos.'); return }
       setVuelosRegreso(result.vuelos)
     }).catch(() => { if (!cancelado) setErrorRegresos('No fue posible consultar los vuelos de regreso.') }).finally(() => { if (!cancelado) setCargandoRegresos(false) })
     return () => { cancelado = true }
-  }, [fechaRegreso, tipoTrayecto, clase, returnRoute.originId, returnRoute.destinationId, returnRoute.vueloIdIda])
+  }, [fechaRegreso, tipoTrayecto, clase, returnRoute.originId, returnRoute.destinationId, returnRoute.vueloIdIda, returnRoute.vueloIdsIda])
 
   function actualizarViajero(index: number, campo: keyof Viajero, valor: string) {
     setViajeros((actuales) => actuales.map((viajero, i) => i === index
@@ -126,7 +126,8 @@ export function OperacionForm({
     form.set('tipoTrayecto', tipoTrayecto)
     form.set('clase', clase)
     form.set('viajeros', JSON.stringify(viajeros))
-    form.set('regresoId', tipoTrayecto === 'COMPLETO' ? String(vueloRegreso?.id ?? '') : '')
+    form.set('regresoId', tipoTrayecto === 'COMPLETO' ? String(vueloRegreso?.vueloIds[0] ?? '') : '')
+    form.set('regresoSegmentoIds', tipoTrayecto === 'COMPLETO' ? JSON.stringify(vueloRegreso?.vueloIds ?? []) : '')
     if (tipoTrayecto === 'COMPLETO' && !vueloRegreso) { setErrorRegresos('Selecciona un vuelo de regreso para continuar.'); document.getElementById('seleccion-regreso')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return }
     if (promoId) form.set('promoId', String(promoId))
 
@@ -167,6 +168,7 @@ export function OperacionForm({
       <input type="hidden" name="clase" value={clase} />
       <input type="hidden" name="viajeros" value={JSON.stringify(viajeros)} />
       <input type="hidden" name="regresoId" value={tipoTrayecto === 'COMPLETO' ? vueloRegreso?.id ?? '' : ''} />
+      <input type="hidden" name="regresoSegmentoIds" value={tipoTrayecto === 'COMPLETO' ? JSON.stringify(vueloRegreso?.vueloIds ?? []) : ''} />
 
       <fieldset className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <legend className="px-2 text-sm font-semibold">1 · Trayecto y clase</legend>

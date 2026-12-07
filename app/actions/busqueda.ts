@@ -70,7 +70,7 @@ async function buscarItinerarios(d: FiltrosBusqueda): Promise<ItinerarioEncontra
   const destination = cityById.get(d.destinoId)
   if (!origin || !destination) return []
   const asNetworkCity = (city: typeof cities[number]) => ({ id: city.idCiudad, nombre: city.nombre, pais: city.pais, categoria: city.categoriaConectividad as 'HUB_NACIONAL' | 'HUB_INTERNACIONAL' | 'IMPORTANTE_TURISTICA' | 'SECUNDARIA' | 'INTERNACIONAL', destinoInternacional: city.esDestinoInternacional })
-  const hubs = hubsParaEscala(asNetworkCity(origin), asNetworkCity(destination), cities.find((city) => city.nombre === 'Bogotá' && city.pais === 'Colombia') ? asNetworkCity(cities.find((city) => city.nombre === 'Bogotá' && city.pais === 'Colombia')!) : undefined, cities.find((city) => city.nombre === 'Medellín' && city.pais === 'Colombia') ? asNetworkCity(cities.find((city) => city.nombre === 'Medellín' && city.pais === 'Colombia')!) : undefined)
+  const hubs = hubsParaEscala(asNetworkCity(origin), asNetworkCity(destination), cities.find((city) => city.nombre === 'Bogotá' && city.pais === 'Colombia') ? asNetworkCity(cities.find((city) => city.nombre === 'Bogotá' && city.pais === 'Colombia')!) : undefined, cities.find((city) => city.nombre === 'Medellín' && city.pais === 'Colombia') ? asNetworkCity(cities.find((city) => city.nombre === 'Medellín' && city.pais === 'Colombia')!) : undefined, cities.map(asNetworkCity))
   if (!hubs.length) return []
 
   const fromCity = alias(ciudad, 'itinerario_busqueda_origen')
@@ -88,7 +88,7 @@ async function buscarItinerarios(d: FiltrosBusqueda): Promise<ItinerarioEncontra
         and(eq(vuelo.idCiudadOrigen, d.origenId), inArray(vuelo.idCiudadDestino, hubIds)),
         and(inArray(vuelo.idCiudadOrigen, hubIds), eq(vuelo.idCiudadDestino, d.destinoId)),
       ),
-      eq(vuelo.tipo, origin.pais === destination.pais ? 'NACIONAL' : 'INTERNACIONAL'),
+      inArray(vuelo.tipo, origin.pais === destination.pais ? ['NACIONAL'] : ['NACIONAL', 'INTERNACIONAL']),
     ))
     .orderBy(asc(vuelo.horaSalida))
   const occupancy = await obtenerOcupacionVuelos(rows.map(({ flight }) => flight.idVuelo))
@@ -230,7 +230,7 @@ export async function vuelosInicialesDisponibles(): Promise<ResultadoBusqueda> {
   return ejecutarBusqueda({}, false)
 }
 
-/** Consulta vuelos de regreso directos en la fecha elegida, sin registrar búsqueda pública. */
+/** Consulta vuelos e itinerarios de regreso sin registrar una búsqueda pública. */
 export async function buscarVuelosDeRegreso(input: { origenId: number; destinoId: number; fecha: string; clase: 'ECONOMICA' | 'PRIMERA'; salidaMinima?: Date }) {
   const parsed = esquemaBusqueda.safeParse({ origenId: input.origenId, destinoId: input.destinoId, fecha: input.fecha })
   if (!parsed.success || input.clase !== 'ECONOMICA' && input.clase !== 'PRIMERA') return { success: false as const, message: 'Revisa la fecha del vuelo de regreso.', vuelos: [] }
@@ -250,28 +250,44 @@ export async function buscarVuelosDeRegreso(input: { origenId: number; destinoId
       const booked = occupancy.get(flight.idVuelo)?.[input.clase] ?? 0
       return cumpleAnticipacionMinima(departure) && flight[`capacidad${input.clase === 'PRIMERA' ? 'Primera' : 'Economica'}`] > booked
     }).map(({ flight, origin, destination, originZone, destinationZone }) => ({
-      id: flight.idVuelo, codigo: flight.codigoVuelo, origen: origin, destino: destination, fechaSalida: flight.fechaSalida,
+      id: flight.idVuelo, vueloIds: [flight.idVuelo], codigo: flight.codigoVuelo, origen: origin, destino: destination, fechaSalida: flight.fechaSalida,
       horaSalida: flight.horaSalida, fechaLlegada: flight.fechaLlegada, horaLlegada: flight.horaLlegada,
       duracion: flight.duracionMinutos, escalas: 0, precio: input.clase === 'PRIMERA' ? flight.costoPrimera : flight.costoEconomica,
       clase: input.clase, zonaOrigen: originZone, zonaDestino: destinationZone,
     }))
-    return { success: true as const, vuelos }
+    const itinerarios = await buscarItinerarios(parsed.data)
+    const conexiones = itinerarios.filter((itinerary) => {
+      const departure = convertirHoraLocalAInstante(`${itinerary.fechaSalida}T${itinerary.horaSalida.slice(0, 5)}`, itinerary.zonaOrigen)
+      return (!input.salidaMinima || departure >= input.salidaMinima)
+        && (input.clase === 'PRIMERA' ? itinerary.disponiblesPrimera > 0 : itinerary.disponiblesEconomica > 0)
+    }).map((itinerary) => ({
+      id: itinerary.vueloIds[0], vueloIds: itinerary.vueloIds, codigo: itinerary.codigo, origen: itinerary.origen, destino: itinerary.destino,
+      fechaSalida: itinerary.fechaSalida, horaSalida: itinerary.horaSalida, fechaLlegada: itinerary.fechaLlegada, horaLlegada: itinerary.horaLlegada,
+      duracion: itinerary.duracion, escalas: itinerary.vueloIds.length - 1,
+      precio: input.clase === 'PRIMERA' ? itinerary.costoPrimera : itinerary.costoEconomica, clase: input.clase,
+      zonaOrigen: itinerary.zonaOrigen, zonaDestino: itinerary.zonaDestino,
+    }))
+    return { success: true as const, vuelos: [...vuelos, ...conexiones].sort((a, b) => `${a.fechaSalida}T${a.horaSalida}`.localeCompare(`${b.fechaSalida}T${b.horaSalida}`)) }
   } catch (error) {
     console.error('Error buscando vuelos de regreso', error)
     return { success: false as const, message: 'No fue posible consultar los vuelos de regreso.', vuelos: [] }
   }
 }
 
-export async function buscarVuelosDeRegresoConLimites(input: { origenId: number; destinoId: number; fecha: string; vueloIdIda: number; clase: 'ECONOMICA' | 'PRIMERA' }) {
-  if (!Number.isSafeInteger(input.vueloIdIda) || input.vueloIdIda <= 0) return { success: true as const, vuelos: [] }
+export async function buscarVuelosDeRegresoConLimites(input: { origenId: number; destinoId: number; fecha: string; vueloIdIda: number; vueloIdsIda?: number[]; clase: 'ECONOMICA' | 'PRIMERA' }) {
+  const outboundIds = input.vueloIdsIda?.length ? input.vueloIdsIda : [input.vueloIdIda]
+  if (outboundIds.some((id) => !Number.isSafeInteger(id) || id <= 0) || new Set(outboundIds).size !== outboundIds.length) return { success: true as const, vuelos: [] }
   const destination = alias(ciudad, 'limite_regreso_destino')
-  const [outbound] = await db.select({ flight: vuelo, originId: ciudad.idCiudad, destinationId: destination.idCiudad, destinationZone: destination.zonaHoraria })
+  const outboundRows = await db.select({ flight: vuelo, originId: ciudad.idCiudad, destinationId: destination.idCiudad, originZone: ciudad.zonaHoraria, destinationZone: destination.zonaHoraria })
     .from(vuelo).innerJoin(ciudad, eq(ciudad.idCiudad, vuelo.idCiudadOrigen)).innerJoin(destination, eq(destination.idCiudad, vuelo.idCiudadDestino))
-    .where(and(eq(vuelo.idVuelo, input.vueloIdIda), eq(vuelo.idCiudadDestino, input.origenId), eq(vuelo.estado, 'PROGRAMADO'))).limit(1)
-  if (!outbound || outbound.destinationId !== input.origenId || outbound.originId !== input.destinoId) return { success: true as const, vuelos: [] }
+    .where(and(inArray(vuelo.idVuelo, outboundIds), eq(vuelo.estado, 'PROGRAMADO')))
+  const orderedOutbound = outboundIds.map((id) => outboundRows.find((row) => row.flight.idVuelo === id))
+  if (orderedOutbound.some((row) => !row) || orderedOutbound[0]!.originId !== input.destinoId || orderedOutbound.at(-1)!.destinationId !== input.origenId) return { success: true as const, vuelos: [] }
+  for (let index = 1; index < orderedOutbound.length; index++) if (orderedOutbound[index - 1]!.destinationId !== orderedOutbound[index]!.originId) return { success: true as const, vuelos: [] }
+  const outbound = orderedOutbound.at(-1)!
   const arrival = convertirHoraLocalAInstante(`${outbound.flight.fechaLlegada}T${outbound.flight.horaLlegada.slice(0, 5)}`, outbound.destinationZone)
   const salidaMinima = new Date(arrival.getTime() + 12 * 60 * 60_000)
-  const maximumDate = aniversarioFecha(outbound.flight.fechaSalida)
+  const maximumDate = aniversarioFecha(orderedOutbound[0]!.flight.fechaSalida)
   const minParts = new Intl.DateTimeFormat('en-CA', { timeZone: outbound.destinationZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(salidaMinima)
   const minLocalDate = `${minParts.find((part) => part.type === 'year')?.value}-${minParts.find((part) => part.type === 'month')?.value}-${minParts.find((part) => part.type === 'day')?.value}`
   if (input.fecha < minLocalDate || input.fecha > maximumDate) return { success: true as const, vuelos: [] }
